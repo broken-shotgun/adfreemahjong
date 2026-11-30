@@ -1,0 +1,197 @@
+extends Control
+
+var coin_label: Label
+var grid: GridContainer
+
+
+func _ready() -> void:
+	theme = UI.theme()
+	UI.add_background(self, Economy.equipped_background_id())
+
+	var col := UI.screen_column(self, 1080.0, 36.0)
+	var top := UI.top_bar("Journey", func() -> void: GameState.return_to_menu())
+	coin_label = top["coin_label"]
+	col.add_child(top["root"])
+	col.add_child(UI.label("Take your time. Every arrangement is solvable.", "MutedLabel"))
+
+	_build_progress(col)
+	_build_resume(col)
+
+	var scroll := ScrollContainer.new()
+	UI.configure_scroll(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(scroll)
+	grid = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 20)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+	_build_cards()
+	resized.connect(_update_columns)
+	_update_columns()
+
+	col.add_child(UI.label("Clear an arrangement to unlock the next.", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
+
+	Economy.coins_changed.connect(_on_coins_changed)
+	_on_coins_changed(Economy.coins())
+	AudioManager.play_music()
+
+
+func _build_progress(col: VBoxContainer) -> void:
+	var cleared := _cleared_count()
+	var panel := UI.panel("CardPanel")
+	col.add_child(panel)
+	var row := UI.hbox(24)
+	panel.add_child(row)
+
+	var info := UI.vbox(0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(UI.label("JOURNEY PROGRESS", "TinyLabel"))
+	info.add_child(UI.label("%d of %d arrangements cleared" % [cleared, LevelCatalog.level_count()], "H2Label"))
+	row.add_child(info)
+
+	var bar := UI.progress_bar(float(cleared), float(LevelCatalog.level_count()), 16)
+	bar.custom_minimum_size = Vector2(320, 16)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(bar)
+
+
+func _build_resume(col: VBoxContainer) -> void:
+	var resume := _resume()
+	if resume.is_empty():
+		return
+	var level := LevelCatalog.get_level(int(resume.get("level_id", 1)))
+	var level_name := str(level.get("name", "Level 1"))
+	var panel := UI.panel("CardPanel")
+	col.add_child(panel)
+	var row := UI.hbox(18)
+	panel.add_child(row)
+	row.add_child(UI.icon("res://assets/ui/icon_play.svg", 48))
+
+	var info := UI.vbox(0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(UI.label("IN PROGRESS", "TinyLabel"))
+	info.add_child(UI.label(level_name, "H2Label"))
+	info.add_child(UI.label("Score %s · %s" % [UI.format_number(int(resume.get("score", 0))), UI.format_time(float(resume.get("elapsed", 0.0)))], "MutedLabel"))
+	row.add_child(info)
+
+	var button := UI.button("Resume", "", "PrimaryButton", 72)
+	button.custom_minimum_size.x = 200
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.pressed.connect(func() -> void: GameState.start_level(int(resume.get("level_id", 1)), resume))
+	row.add_child(button)
+
+
+func _build_cards() -> void:
+	for child in grid.get_children():
+		child.queue_free()
+	for level in LevelCatalog.levels():
+		grid.add_child(_make_card(level))
+
+
+func _make_card(level: Dictionary) -> Button:
+	var level_id := int(level["id"])
+	var unlocked := level_id <= SaveManager.highest_unlocked()
+	var cleared := SaveManager.is_level_cleared(level_id)
+	var record := SaveManager.level_record(level_id)
+	var stars := int(record.get("stars", 0))
+	var layout := LevelCatalog.layout_for_level(level_id)
+	var level_name := str(level.get("name", "Level %d" % level_id))
+
+	var card := UI.button("", "", "CardButton", 210)
+	card.custom_minimum_size.x = 440
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.disabled = not unlocked
+	card.tooltip_text = level_name
+	if not unlocked:
+		card.modulate = Color(1, 1, 1, 0.68)
+	card.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		GameState.start_level(level_id, {})
+	)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(margin)
+
+	var row := UI.hbox(18)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+
+	var preview := UI.panel("PreviewPanel")
+	preview.custom_minimum_size = Vector2(152, 152)
+	preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(preview)
+	var mini := MiniLayout.new()
+	mini.custom_minimum_size = Vector2(128, 128)
+	mini.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mini.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if layout != null:
+		mini.set_layout(layout)
+	if not unlocked:
+		mini.modulate = Color(1, 1, 1, 0.4)
+	preview.add_child(mini)
+
+	var info := UI.vbox(4)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(info)
+
+	info.add_child(UI.label("LEVEL %02d" % level_id, "TinyLabel"))
+	info.add_child(UI.label(level_name, "H2Label", HORIZONTAL_ALIGNMENT_LEFT, true))
+	var tile_count := 0 if layout == null else layout.slots.size()
+	info.add_child(UI.label("%d tiles" % tile_count, "MutedLabel"))
+
+	if not unlocked:
+		var lock_row := UI.hbox(8)
+		lock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lock_row.add_child(UI.icon("res://assets/ui/icon_lock.svg", 28))
+		lock_row.add_child(UI.label("Clear level %d to unlock" % (level_id - 1), "MutedLabel"))
+		info.add_child(lock_row)
+	elif cleared:
+		info.add_child(UI.star_row(stars, 30))
+		info.add_child(UI.label("Best %s" % UI.format_number(int(record.get("best_score", 0))), "TinyLabel"))
+	else:
+		info.add_child(UI.star_row(0, 30))
+		info.add_child(UI.label("Not played yet", "TinyLabel"))
+
+	return card
+
+
+func _update_columns() -> void:
+	if grid == null:
+		return
+	var width := size.x
+	if width <= 0.0:
+		width = get_viewport_rect().size.x
+	grid.columns = 2 if width >= 900.0 else 1
+
+
+func _resume() -> Dictionary:
+	var raw: Variant = SaveManager.get_resume()
+	if not (raw is Dictionary):
+		return {}
+	if not raw.has("board") or int(raw.get("level_id", 0)) <= 0:
+		return {}
+	return raw
+
+
+func _cleared_count() -> int:
+	var count := 0
+	for level in LevelCatalog.levels():
+		if SaveManager.is_level_cleared(int(level["id"])):
+			count += 1
+	return count
+
+
+func _on_coins_changed(total: int) -> void:
+	if coin_label != null:
+		coin_label.text = UI.format_number(total)

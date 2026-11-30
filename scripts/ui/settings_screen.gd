@@ -1,0 +1,206 @@
+extends Control
+
+var coin_label: Label
+var _background: TextureRect
+
+
+func _ready() -> void:
+	theme = UI.theme()
+	_background = UI.add_background(self, Economy.equipped_background_id())
+
+	var col := UI.screen_column(self, 980.0, 36.0)
+	var top := UI.top_bar("Settings", func() -> void: SceneRouter.goto_main_menu())
+	coin_label = top["coin_label"]
+	col.add_child(top["root"])
+
+	var scroll := ScrollContainer.new()
+	UI.configure_scroll(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(scroll)
+	var content := UI.vbox(18)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+
+	_build_audio(content)
+	_build_gameplay(content)
+	_build_data(content)
+	_build_about(content)
+
+	Economy.coins_changed.connect(_on_coins_changed)
+	_on_coins_changed(Economy.coins())
+	AudioManager.play_music()
+
+
+func _build_audio(content: VBoxContainer) -> void:
+	var section := _section(content, "Audio")
+	var music := _slider_row(section, "Music", AppSettings.music_volume, func(value: float) -> void:
+		AppSettings.set_music_volume(value)
+	)
+	var sfx := _slider_row(section, "Sound effects", AppSettings.sfx_volume, func(value: float) -> void:
+		AppSettings.set_sfx_volume(value)
+	)
+	AppSettings.changed.connect(func() -> void:
+		music["slider"].set_value_no_signal(AppSettings.music_volume * 100.0)
+		music["value"].text = "%d%%" % int(round(AppSettings.music_volume * 100.0))
+		sfx["slider"].set_value_no_signal(AppSettings.sfx_volume * 100.0)
+		sfx["value"].text = "%d%%" % int(round(AppSettings.sfx_volume * 100.0))
+	)
+
+
+func _slider_row(section: VBoxContainer, title: String, initial: float, on_change: Callable) -> Dictionary:
+	var row := UI.hbox(18)
+	section.add_child(row)
+	var name_label := UI.label(title, "BodyLabel")
+	name_label.custom_minimum_size = Vector2(210, 0)
+	row.add_child(name_label)
+
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 100.0
+	slider.step = 1.0
+	slider.value = clampf(initial * 100.0, 0.0, 100.0)
+	slider.custom_minimum_size = Vector2(0, 48)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.focus_mode = Control.FOCUS_NONE
+	row.add_child(slider)
+
+	var value := UI.label("%d%%" % int(round(initial * 100.0)), "GoldLabel", HORIZONTAL_ALIGNMENT_RIGHT)
+	value.custom_minimum_size = Vector2(74, 0)
+	row.add_child(value)
+
+	slider.value_changed.connect(func(v: float) -> void:
+		value.text = "%d%%" % int(round(v))
+		on_change.call(v / 100.0)
+	)
+	return {"slider": slider, "value": value}
+
+
+func _build_gameplay(content: VBoxContainer) -> void:
+	var section := _section(content, "Gameplay")
+	_toggle_row(section, "Vibration", "Gentle feedback when tiles match.", AppSettings.vibration, func(enabled: bool) -> void:
+		AppSettings.set_vibration(enabled)
+	)
+	_toggle_row(section, "Reduce motion", "Turn off shakes, pops, and card animations.", AppSettings.reduce_motion, func(enabled: bool) -> void:
+		AppSettings.set_reduce_motion(enabled)
+	)
+
+
+func _toggle_row(section: VBoxContainer, title: String, description: String, initial: bool, on_change: Callable) -> void:
+	var row := UI.hbox(18)
+	section.add_child(row)
+	var info := UI.vbox(0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(UI.label(title, "BodyLabel"))
+	info.add_child(UI.label(description, "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
+	row.add_child(info)
+	var toggle := CheckButton.new()
+	toggle.button_pressed = initial
+	toggle.custom_minimum_size = Vector2(86, 54)
+	toggle.focus_mode = Control.FOCUS_NONE
+	toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	toggle.toggled.connect(func(enabled: bool) -> void:
+		on_change.call(enabled)
+		AudioManager.play_ui_click()
+	)
+	row.add_child(toggle)
+
+
+func _build_data(content: VBoxContainer) -> void:
+	var section := _section(content, "Data")
+	var row := UI.hbox(18)
+	section.add_child(row)
+	var info := UI.vbox(0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(UI.label("Progress is stored on this device.", "BodyLabel"))
+	info.add_child(UI.label("Coins, unlocks, stars, and saved games live in your local save file.", "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
+	row.add_child(info)
+	var reset := UI.button("Reset progress", "", "DangerButton", 76)
+	reset.custom_minimum_size.x = 230
+	reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	reset.pressed.connect(_confirm_reset)
+	row.add_child(reset)
+
+	var tutorial_row := UI.hbox(18)
+	section.add_child(UI.divider(false, 1))
+	section.add_child(tutorial_row)
+	var tutorial_info := UI.vbox(0)
+	tutorial_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tutorial_info.add_child(UI.label("How to play", "BodyLabel"))
+	tutorial_info.add_child(UI.label("Review matching, free tiles, and flowers.", "TinyLabel"))
+	tutorial_row.add_child(tutorial_info)
+	var tutorial_button := UI.button("Review", "res://assets/ui/icon_help.svg", "SecondaryButton", 70)
+	tutorial_button.custom_minimum_size.x = 190
+	tutorial_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tutorial_button.pressed.connect(_show_tutorial)
+	tutorial_row.add_child(tutorial_button)
+
+
+func _build_about(content: VBoxContainer) -> void:
+	var section := _section(content, "About")
+	section.add_child(UI.label("Jade Mahjong", "H2Label"))
+	section.add_child(UI.label("A calm, ad-free mahjong solitaire game made with care.", "MutedLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
+	section.add_child(UI.label("No ads. No purchases. No tracking. Just tiles.", "GoldLabel"))
+	section.add_child(UI.label("Version %s" % str(ProjectSettings.get_setting("application/config/version", "0.1.0")), "TinyLabel"))
+
+
+func _section(content: VBoxContainer, title: String) -> VBoxContainer:
+	var panel := UI.panel("CardPanel")
+	content.add_child(panel)
+	var box := UI.vbox(14)
+	panel.add_child(box)
+	var heading := UI.label(title.to_upper(), "TinyLabel")
+	box.add_child(heading)
+	return box
+
+
+func _confirm_reset() -> void:
+	var modal := UI.show_modal(self, 760)
+	var content: VBoxContainer = modal["content"]
+	UI.modal_title(content, "Reset all progress?")
+	var body := UI.modal_body(content, "Coins, tile sets, backdrops, stars, and saved games will be erased. Your settings will stay.")
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var row := UI.modal_buttons(content)
+	UI.modal_button(row, "Cancel", false, func() -> void:
+		UI.close_modal(modal)
+	)
+	UI.modal_button(row, "Reset", true, func() -> void:
+		UI.close_modal(modal)
+		SaveManager.reset_progress()
+		AppSettings.reload()
+		if _background != null:
+			_background.texture = load(StoreCatalog.background_texture_path(Economy.equipped_background_id()))
+		_on_coins_changed(Economy.coins())
+		AudioManager.play_ui_click()
+		UI.toast(self, "Progress reset.")
+	)
+
+
+func _show_tutorial() -> void:
+	var modal := UI.show_modal(self, 860)
+	var content: VBoxContainer = modal["content"]
+	UI.modal_title(content, "How to play")
+
+	var demo := UI.hbox(22, BoxContainer.ALIGNMENT_CENTER)
+	demo.add_child(UI.tile_art(Economy.equipped_theme_id(), "dragon_red", 78))
+	demo.add_child(UI.label("+", "H1Label", HORIZONTAL_ALIGNMENT_CENTER))
+	demo.add_child(UI.tile_art(Economy.equipped_theme_id(), "dragon_red", 78))
+	content.add_child(demo)
+
+	var body := UI.modal_body(content, UI.TUTORIAL_TEXT)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var row := UI.modal_buttons(content)
+	UI.modal_button(row, "Got it", true, func() -> void:
+		var stats: Dictionary = SaveManager.data.get("stats", {})
+		stats["tutorial_seen"] = true
+		SaveManager.data["stats"] = stats
+		SaveManager.save_game()
+		UI.close_modal(modal)
+	)
+
+
+func _on_coins_changed(total: int) -> void:
+	if coin_label != null:
+		coin_label.text = UI.format_number(total)

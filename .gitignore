@@ -1,0 +1,34 @@
+# Godot 4+ specific ignores
+.godot/
+.nomedia
+
+# Godot-specific ignores
+export.cfg
+export_credentials.cfg
+*.tmp
+
+# Imported translations (automatically generated from CSV files)
+*.translation
+
+# Android build template
+/android/
+
+# GDExtension (Windows DLL hot-reloading)
+~*.dll
+
+# C# / Mono-specific ignores
+.mono/
+data_*/
+mono_crash.*.json
+.vs/
+*.user
+*.suo
+
+# Exported builds (adjust to match your export folder)
+/builds/
+/export/
+*.exe
+*.pck
+
+.builds/
+.vscode/

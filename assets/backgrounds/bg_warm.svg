@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fcf6e9"/>
+        <stop offset="0.55" stop-color="#f6eedc"/>
+        <stop offset="1" stop-color="#ecdcc0"/>
+      </linearGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <circle cx="540" cy="760" r="460" fill="#fff8e9" opacity="0.55"/>
+    <circle cx="540" cy="760" r="360" fill="#ffffff" opacity="0.25"/>
+    <path d="M -200 0 L 400 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M -200 1920 L 400 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M -80 0 L 520 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M -80 1920 L 520 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 40 0 L 640 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 40 1920 L 640 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 160 0 L 760 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 160 1920 L 760 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 280 0 L 880 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 280 1920 L 880 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 400 0 L 1000 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 400 1920 L 1000 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 520 0 L 1120 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 520 1920 L 1120 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 640 0 L 1240 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 640 1920 L 1240 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 760 0 L 1360 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 760 1920 L 1360 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 880 0 L 1480 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 880 1920 L 1480 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 1000 0 L 1600 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 1000 1920 L 1600 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 1120 0 L 1720 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 1120 1920 L 1720 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/><path d="M 1240 0 L 1840 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/><path d="M 1240 1920 L 1840 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/>
+    <rect x="0" y="1680" width="1080" height="240" fill="#1d6b58" opacity="0.08"/>
+    </svg>

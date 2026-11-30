@@ -1,0 +1,170 @@
+class_name BoardView
+extends Control
+
+signal tile_pressed(tile: MahjongTile)
+
+var model: BoardModel
+var layout: LayoutData
+var theme_id := "ivory"
+
+var views: Dictionary = {}
+var _tile_size := Vector2(80, 106)
+var _hint_ids: Array = []
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	resized.connect(_layout_tiles)
+
+
+func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
+	model = model_
+	layout = layout_
+	theme_id = theme_id_
+	_hint_ids.clear()
+	for child in get_children():
+		child.queue_free()
+	views.clear()
+	if model == null or layout == null:
+		return
+
+	var base_texture: Texture2D = load(StoreCatalog.base_texture_path(theme_id))
+	for tile in model.tiles:
+		var view := TileView.new()
+		view.setup(tile, base_texture)
+		view.pressed.connect(_on_view_pressed)
+		add_child(view)
+		views[tile.slot_id] = view
+		if not model.present[tile.slot_id]:
+			view.visible = false
+
+	_layout_tiles()
+	update_free_state()
+	call_deferred("_layout_tiles")
+
+
+func select_tile(tile: MahjongTile) -> void:
+	var selected_id := -1
+	if tile != null:
+		selected_id = tile.slot_id
+	for slot_id in views.keys():
+		var view: TileView = views[slot_id]
+		view.set_selected(int(slot_id) == selected_id)
+
+
+func update_free_state() -> void:
+	if model == null:
+		return
+	for slot_id in views.keys():
+		if not model.present[int(slot_id)]:
+			continue
+		var view: TileView = views[slot_id]
+		if not view.visible:
+			view.visible = true
+			view.modulate = Color.WHITE
+			view.scale = Vector2.ONE
+		view.set_free(model.is_free(model.get_tile(int(slot_id))))
+
+
+func remove_pair(a: MahjongTile, b: MahjongTile) -> void:
+	_remove_one(a)
+	_remove_one(b)
+
+
+func restore_pair(a: MahjongTile, b: MahjongTile) -> void:
+	_restore_one(a)
+	_restore_one(b)
+
+
+func refresh_faces(animate: bool = true) -> void:
+	if model == null:
+		return
+	for slot_id in views.keys():
+		if not model.present[int(slot_id)]:
+			continue
+		var view: TileView = views[slot_id]
+		var tile: MahjongTile = model.get_tile(int(slot_id))
+		view.set_face(tile.face_id, animate)
+
+
+func show_hint(pair: Array) -> void:
+	clear_hint()
+	for tile in pair:
+		var view: TileView = views.get(tile.slot_id)
+		if view != null:
+			view.set_hint(true)
+			_hint_ids.append(tile.slot_id)
+
+
+func clear_hint() -> void:
+	for slot_id in _hint_ids:
+		var view: TileView = views.get(slot_id)
+		if view != null:
+			view.set_hint(false)
+	_hint_ids.clear()
+
+
+func shake(tile: MahjongTile) -> void:
+	var view: TileView = views.get(tile.slot_id)
+	if view != null:
+		view.shake()
+
+
+func tile_center(tile: MahjongTile) -> Vector2:
+	var view: TileView = views.get(tile.slot_id)
+	if view == null:
+		return size * 0.5
+	return view.position + _tile_size * 0.5
+
+
+func _remove_one(tile: MahjongTile) -> void:
+	var view: TileView = views.get(tile.slot_id)
+	if view != null:
+		view.remove_animated()
+
+
+func _restore_one(tile: MahjongTile) -> void:
+	var view: TileView = views.get(tile.slot_id)
+	if view == null:
+		return
+	view.set_face(tile.face_id, false)
+	view.restore_animated()
+
+
+func _on_view_pressed(tile: MahjongTile) -> void:
+	tile_pressed.emit(tile)
+
+
+func _layout_tiles() -> void:
+	if model == null or layout == null:
+		return
+	if size.x < 8.0 or size.y < 8.0:
+		return
+	var bounds := layout.bounds()
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return
+
+	var pad := minf(10.0, size.x * 0.015)
+	var available := size - Vector2(pad, pad) * 2.0
+	var tile_w := minf(
+		available.x / (bounds.size.x * 0.5),
+		(available.y / (bounds.size.y * 0.5)) * 0.75
+	)
+	tile_w = maxf(tile_w, 6.0)
+	var tile_h := tile_w * 4.0 / 3.0
+	_tile_size = Vector2(tile_w, tile_h)
+
+	var board_size := Vector2(bounds.size.x * 0.5 * tile_w, bounds.size.y * 0.5 * tile_h)
+	var origin := (size - board_size) * 0.5
+
+	for tile in model.tiles:
+		var view: TileView = views.get(tile.slot_id)
+		if view == null:
+			continue
+		var local := Vector2(
+			(tile.x - bounds.position.x) * 0.5 * tile_w,
+			(tile.y - bounds.position.y) * 0.5 * tile_h
+		)
+		view.size = _tile_size
+		view.set_board_position(origin + local)
+		view.z_index = tile.z * 200 + int(tile.y) * 2 + int(tile.x)

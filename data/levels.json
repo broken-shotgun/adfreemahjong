@@ -1,0 +1,76 @@
+{
+  "levels": [
+    {
+      "id": 1,
+      "layout": "garden",
+      "name": "Garden Gate",
+      "seed": 101
+    },
+    {
+      "id": 2,
+      "layout": "garden",
+      "name": "First Breeze",
+      "seed": 102
+    },
+    {
+      "id": 3,
+      "layout": "heart",
+      "name": "Lotus Heart",
+      "seed": 103
+    },
+    {
+      "id": 4,
+      "layout": "crescent",
+      "name": "Silver Crescent",
+      "seed": 104
+    },
+    {
+      "id": 5,
+      "layout": "pyramid",
+      "name": "Moon Pyramid",
+      "seed": 105
+    },
+    {
+      "id": 6,
+      "layout": "pagoda",
+      "name": "Jade Pagoda",
+      "seed": 106
+    },
+    {
+      "id": 7,
+      "layout": "butterfly",
+      "name": "Butterfly Wing",
+      "seed": 107
+    },
+    {
+      "id": 8,
+      "layout": "fortress",
+      "name": "Quiet Fortress",
+      "seed": 108
+    },
+    {
+      "id": 9,
+      "layout": "heart",
+      "name": "Double Lotus",
+      "seed": 109
+    },
+    {
+      "id": 10,
+      "layout": "pagoda",
+      "name": "High Pagoda",
+      "seed": 110
+    },
+    {
+      "id": 11,
+      "layout": "butterfly",
+      "name": "Twin Wings",
+      "seed": 111
+    },
+    {
+      "id": 12,
+      "layout": "fortress",
+      "name": "Jade Citadel",
+      "seed": 112
+    }
+  ]
+}

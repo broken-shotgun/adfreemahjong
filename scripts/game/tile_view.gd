@@ -1,0 +1,197 @@
+class_name TileView
+extends Control
+
+signal pressed(tile: MahjongTile)
+
+var tile: MahjongTile
+
+var _base: TextureRect
+var _face: TextureRect
+var _shade: ColorRect
+var _glow: Panel
+var _selected := false
+var _free := true
+var _hint := false
+var _removed := false
+var _base_position := Vector2.ZERO
+
+var _anim: Tween
+var _hint_tween: Tween
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_NONE
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	resized.connect(_update_visuals)
+
+
+func setup(value: MahjongTile, base_texture: Texture2D) -> void:
+	tile = value
+	custom_minimum_size = Vector2(24, 32)
+
+	_base = TextureRect.new()
+	_base.texture = base_texture
+	_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_base.stretch_mode = TextureRect.STRETCH_SCALE
+	_base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_base)
+
+	_face = TextureRect.new()
+	_face.texture = load(MatchRules.face_texture_path(tile.face_id))
+	_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_face.anchor_left = 0.1
+	_face.anchor_top = 0.1
+	_face.anchor_right = 0.9
+	_face.anchor_bottom = 0.9
+	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_face)
+
+	_shade = ColorRect.new()
+	_shade.color = Color(0.02, 0.06, 0.05, 0.38)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.visible = false
+	add_child(_shade)
+
+	_glow = Panel.new()
+	_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glow.visible = false
+	add_child(_glow)
+
+	tooltip_text = MatchRules.face_label(tile.face_id)
+	_update_visuals()
+
+
+func set_board_position(value: Vector2) -> void:
+	_base_position = value
+	position = value
+
+
+func set_free(value: bool) -> void:
+	_free = value
+	if _shade != null:
+		_shade.visible = not value and not _selected
+
+
+func set_selected(value: bool) -> void:
+	_selected = value
+	if _glow != null:
+		_glow.visible = value or _hint
+	if _shade != null:
+		_shade.visible = not _free and not _selected
+
+
+func set_hint(value: bool) -> void:
+	_hint = value
+	if _hint_tween != null and _hint_tween.is_valid():
+		_hint_tween.kill()
+	if _glow == null:
+		return
+	if value:
+		_glow.visible = true
+		_glow.modulate.a = 1.0
+		if not AppSettings.reduce_motion:
+			_hint_tween = create_tween().set_loops()
+			_hint_tween.tween_property(_glow, "modulate:a", 0.25, 0.5)
+			_hint_tween.tween_property(_glow, "modulate:a", 1.0, 0.5)
+	else:
+		_glow.modulate.a = 1.0
+		_glow.visible = _selected
+
+
+func set_face(face_id: String, animate: bool = false) -> void:
+	if tile == null:
+		return
+	tile.face_id = face_id
+	tile.group_id = MatchRules.group_for(face_id)
+	if _face == null:
+		return
+	if not animate or AppSettings.reduce_motion:
+		_face.texture = load(MatchRules.face_texture_path(face_id))
+		return
+	if _anim != null and _anim.is_valid():
+		_anim.kill()
+	_anim = create_tween()
+	_anim.tween_property(self, "scale:x", 0.08, 0.1).set_trans(Tween.TRANS_SINE)
+	_anim.tween_callback(func() -> void:
+		_face.texture = load(MatchRules.face_texture_path(face_id))
+		tooltip_text = MatchRules.face_label(face_id)
+	)
+	_anim.tween_property(self, "scale:x", 1.0, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func remove_animated(on_done: Callable = Callable()) -> void:
+	if _removed:
+		if on_done.is_valid():
+			on_done.call()
+		return
+	_removed = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _anim != null and _anim.is_valid():
+		_anim.kill()
+	if AppSettings.reduce_motion:
+		visible = false
+		if on_done.is_valid():
+			on_done.call()
+		return
+	_anim = create_tween()
+	_anim.set_parallel(true)
+	_anim.tween_property(self, "scale", Vector2(0.22, 0.22), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	_anim.tween_property(self, "modulate:a", 0.0, 0.18)
+	_anim.chain().tween_callback(func() -> void:
+		visible = false
+		if on_done.is_valid():
+			on_done.call()
+	)
+
+
+func restore_animated() -> void:
+	if not _removed and visible:
+		return
+	_removed = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	if _anim != null and _anim.is_valid():
+		_anim.kill()
+	visible = true
+	if AppSettings.reduce_motion:
+		modulate = Color.WHITE
+		scale = Vector2.ONE
+		return
+	modulate = Color(1, 1, 1, 0)
+	scale = Vector2(0.55, 0.55)
+	_anim = create_tween()
+	_anim.set_parallel(true)
+	_anim.tween_property(self, "modulate:a", 1.0, 0.18)
+	_anim.tween_property(self, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func shake() -> void:
+	if AppSettings.reduce_motion:
+		return
+	if _anim != null and _anim.is_valid():
+		return
+	_anim = create_tween()
+	_anim.tween_property(self, "position", _base_position + Vector2(10, 0), 0.04)
+	_anim.tween_property(self, "position", _base_position - Vector2(9, 0), 0.05)
+	_anim.tween_property(self, "position", _base_position + Vector2(6, 0), 0.04)
+	_anim.tween_property(self, "position", _base_position, 0.05)
+
+
+func _update_visuals() -> void:
+	pivot_offset = size * 0.5
+	if _glow != null and size.x > 1.0:
+		var radius := int(clampf(size.x * 0.14, 8.0, 22.0))
+		var border := maxi(3, int(size.x * 0.04))
+		_glow.add_theme_stylebox_override("panel", UI.style(UI.TRANSPARENT, radius, UI.GOLD_LIGHT, border))
+
+
+func _gui_input(event: InputEvent) -> void:
+	if tile == null or _removed:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		pressed.emit(tile)
+		accept_event()
