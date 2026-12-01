@@ -31,7 +31,7 @@ func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
 	var base_texture: Texture2D = load(StoreCatalog.base_texture_path(theme_id))
 	for tile in model.tiles:
 		var view := TileView.new()
-		view.setup(tile, base_texture)
+		view.setup(tile, base_texture, theme_id)
 		view.pressed.connect(_on_view_pressed)
 		add_child(view)
 		views[tile.slot_id] = view

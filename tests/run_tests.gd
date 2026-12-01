@@ -206,7 +206,7 @@ func _test_balance() -> void:
 
 func _test_level_catalog() -> void:
 	LevelCatalog.ensure_loaded()
-	_check_eq(LevelCatalog.levels().size(), 12, "twelve levels are defined")
+	_check_eq(LevelCatalog.levels().size(), 150, "150 levels are defined")
 	for level in LevelCatalog.levels():
 		var layout_id := str(level["layout"])
 		_check(LevelCatalog.get_layout(layout_id) != null, "layout %s exists" % layout_id)

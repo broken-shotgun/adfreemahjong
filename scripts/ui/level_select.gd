@@ -2,6 +2,7 @@ extends Control
 
 var coin_label: Label
 var grid: GridContainer
+var _scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -21,6 +22,7 @@ func _ready() -> void:
 	UI.configure_scroll(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
+	_scroll = scroll
 	grid = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 20)
@@ -30,6 +32,7 @@ func _ready() -> void:
 	_build_cards()
 	resized.connect(_update_columns)
 	_update_columns()
+	call_deferred("_scroll_to_current")
 
 	col.add_child(UI.label("Clear an arrangement to unlock the next.", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
 
@@ -164,6 +167,19 @@ func _make_card(level: Dictionary) -> Button:
 		info.add_child(UI.label("Not played yet", "TinyLabel"))
 
 	return card
+
+
+func _scroll_to_current() -> void:
+	if _scroll == null or grid == null:
+		return
+	var target := clampi(SaveManager.highest_unlocked(), 1, LevelCatalog.level_count())
+	var cards := grid.get_children()
+	if cards.is_empty():
+		return
+	var card: Control = cards[clampi(target - 1, 0, cards.size() - 1)]
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_scroll.scroll_vertical = maxi(0, int(card.position.y) - 120)
 
 
 func _update_columns() -> void:

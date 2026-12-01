@@ -5,6 +5,7 @@ signal pressed(tile: MahjongTile)
 
 var tile: MahjongTile
 
+var _depth: Panel
 var _base: TextureRect
 var _face: TextureRect
 var _shade: ColorRect
@@ -14,6 +15,7 @@ var _free := true
 var _hint := false
 var _removed := false
 var _base_position := Vector2.ZERO
+var _theme_id := "ivory"
 
 var _anim: Tween
 var _hint_tween: Tween
@@ -26,9 +28,15 @@ func _ready() -> void:
 	resized.connect(_update_visuals)
 
 
-func setup(value: MahjongTile, base_texture: Texture2D) -> void:
+func setup(value: MahjongTile, base_texture: Texture2D, theme_id: String = "ivory") -> void:
 	tile = value
+	_theme_id = theme_id
 	custom_minimum_size = Vector2(24, 32)
+
+	_depth = Panel.new()
+	_depth.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_depth.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_depth)
 
 	_base = TextureRect.new()
 	_base.texture = base_texture
@@ -183,10 +191,28 @@ func shake() -> void:
 
 func _update_visuals() -> void:
 	pivot_offset = size * 0.5
+	_update_depth()
 	if _glow != null and size.x > 1.0:
 		var radius := int(clampf(size.x * 0.14, 8.0, 22.0))
 		var border := maxi(3, int(size.x * 0.04))
 		_glow.add_theme_stylebox_override("panel", UI.style(UI.TRANSPARENT, radius, UI.GOLD_LIGHT, border))
+
+
+func _update_depth() -> void:
+	if _depth == null or tile == null or size.x < 1.0:
+		return
+	var accent := StoreCatalog.theme_accent(_theme_id)
+	var layer := float(maxi(0, tile.z))
+	var depth := clampf(size.x * (0.055 + layer * 0.04), 2.0, size.x * 0.26)
+	var inset := depth * 0.15
+	_depth.offset_left = inset
+	_depth.offset_top = inset
+	_depth.offset_right = depth
+	_depth.offset_bottom = depth
+	var radius := int(clampf(size.x * 0.12, 5.0, 20.0))
+	var side := accent.darkened(0.58)
+	var edge := accent.darkened(0.34)
+	_depth.add_theme_stylebox_override("panel", UI.style(side, radius, edge, maxi(1, int(size.x * 0.012))))
 
 
 func _gui_input(event: InputEvent) -> void:
