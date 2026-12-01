@@ -23,6 +23,7 @@ func _ready() -> void:
 	await _test_store_purchase()
 	await _test_gameplay()
 	await _test_level_completion()
+	await _test_tutorial_overlay()
 
 	SaveManager.data = backup
 	SaveManager.save_game()
@@ -196,6 +197,29 @@ func _test_level_completion() -> void:
 	_check("Arrangement Complete" in modal_text, "results modal shows the completion title")
 	_check("J-coins earned" in modal_text, "results modal shows earned J-coins")
 	await _free_viewport()
+
+
+func _test_tutorial_overlay() -> void:
+	SaveManager.stats()["tutorial_seen"] = false
+	vp = _make_viewport()
+	GameState.pending_level_id = 1
+	GameState.pending_resume = {}
+	var game: Node = load("res://scenes/game_board.tscn").instantiate()
+	vp.add_child(game)
+	await _settle()
+
+	_check(game._modal_active(), "first level opens the tutorial")
+	if game._modal_active():
+		var layer: Control = game._modal["layer"]
+		var max_tile_z := 0
+		for view in game.board_view.views.values():
+			max_tile_z = maxi(max_tile_z, view.z_index)
+		_check(layer.z_index >= UI.OVERLAY_Z, "tutorial overlay uses the top UI layer")
+		_check(layer.z_index > max_tile_z, "tutorial overlay renders above board tiles")
+		_check(game._modal["dim"].mouse_filter == Control.MOUSE_FILTER_STOP, "tutorial overlay blocks board input while open")
+
+	await _free_viewport()
+	SaveManager.stats()["tutorial_seen"] = true
 
 
 func _all_label_text(root: Node) -> String:

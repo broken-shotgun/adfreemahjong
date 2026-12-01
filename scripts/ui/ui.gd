@@ -13,6 +13,7 @@ const MUTED := Color(0.612, 0.725, 0.675)
 const DANGER := Color(0.824, 0.416, 0.373)
 const JADE := Color(0.184, 0.490, 0.361)
 const TRANSPARENT := Color(0, 0, 0, 0)
+const OVERLAY_Z := 4096
 
 const TUTORIAL_TEXT := "Tap two matching free tiles to clear them.\n\nA tile is free when nothing sits on top of it and at least one side is open.\n\nFlowers match any flower. Seasons match any season.\n\nHint, Shuffle, and Undo are always unlimited."
 
@@ -444,6 +445,7 @@ static func toast(root: Control, text: String) -> void:
 	pill.add_child(label(text, "BodyLabel", HORIZONTAL_ALIGNMENT_CENTER))
 	row.add_child(pill)
 	root.add_child(layer)
+	layer.z_index = OVERLAY_Z
 	layer.modulate.a = 0.0
 	var tween := layer.create_tween()
 	tween.tween_property(layer, "modulate:a", 1.0, 0.16)
@@ -456,6 +458,7 @@ static func show_modal(root: Control, width: int = 760) -> Dictionary:
 	var layer := Control.new()
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(layer)
+	layer.z_index = OVERLAY_Z
 
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.06, 0.05, 0.0)
