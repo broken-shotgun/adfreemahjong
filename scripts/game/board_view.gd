@@ -8,6 +8,7 @@ var layout: LayoutData
 var theme_id := "ivory"
 
 var views: Dictionary = {}
+var marquee: MarqueeLights
 var _tile_size := Vector2(80, 106)
 var _hint_ids: Array = []
 
@@ -25,6 +26,7 @@ func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
 	for child in get_children():
 		child.queue_free()
 	views.clear()
+	marquee = null
 	if model == null or layout == null:
 		return
 
@@ -37,6 +39,10 @@ func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
 		views[tile.slot_id] = view
 		if not model.present[tile.slot_id]:
 			view.visible = false
+
+	marquee = MarqueeLights.new()
+	add_child(marquee)
+	marquee.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_layout_tiles()
 	update_free_state()
@@ -108,6 +114,11 @@ func shake(tile: MahjongTile) -> void:
 	var view: TileView = views.get(tile.slot_id)
 	if view != null:
 		view.shake()
+
+
+func set_heat(value: float, fever: bool) -> void:
+	if marquee != null and is_instance_valid(marquee):
+		marquee.set_heat(value, fever)
 
 
 func tile_center(tile: MahjongTile) -> Vector2:

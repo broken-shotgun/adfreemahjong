@@ -7,7 +7,7 @@ var present: Array = []
 var last_shuffle_order: Array = []
 
 
-func setup(layout_: LayoutData, assignments: Dictionary) -> bool:
+func setup(layout_: LayoutData, assignments: Dictionary, bonus_tiles: Dictionary = {}) -> bool:
 	layout = layout_
 	tiles.clear()
 	present.clear()
@@ -20,6 +20,7 @@ func setup(layout_: LayoutData, assignments: Dictionary) -> bool:
 		if face_id.is_empty():
 			return false
 		var tile := MahjongTile.new(i, face_id, MatchRules.group_for(face_id), float(slot["x"]), float(slot["y"]), int(slot["z"]))
+		tile.bonus = str(bonus_tiles.get(i, ""))
 		tile.covered_by = layout.covered_by[i]
 		tile.left_blockers = layout.left_blockers[i]
 		tile.right_blockers = layout.right_blockers[i]
@@ -199,11 +200,14 @@ func shuffle(rng: RandomNumberGenerator) -> bool:
 func to_dict() -> Dictionary:
 	var faces: Dictionary = {}
 	var removed: Array = []
+	var bonus_tiles: Dictionary = {}
 	for tile in tiles:
 		faces[str(tile.slot_id)] = tile.face_id
+		if not tile.bonus.is_empty():
+			bonus_tiles[str(tile.slot_id)] = tile.bonus
 		if tile.removed:
 			removed.append(tile.slot_id)
-	return {"faces": faces, "removed": removed}
+	return {"faces": faces, "removed": removed, "bonus": bonus_tiles}
 
 
 func apply_dict(state: Dictionary) -> bool:
@@ -218,6 +222,11 @@ func apply_dict(state: Dictionary) -> bool:
 		tile.group_id = MatchRules.group_for(tile.face_id)
 		tile.removed = false
 	present.fill(true)
+
+	var bonus_state: Variant = state.get("bonus", {})
+	if bonus_state is Dictionary:
+		for tile in tiles:
+			tile.bonus = str(bonus_state.get(str(tile.slot_id), tile.bonus))
 
 	var removed: Variant = state.get("removed", [])
 	if removed is Array:

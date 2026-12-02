@@ -33,7 +33,7 @@ func _ready() -> void:
 	_apply_volumes()
 
 
-func play_sfx(sfx_name: String) -> void:
+func play_sfx(sfx_name: String, pitch: float = 1.0, volume_scale: float = 1.0) -> void:
 	if not SFX_PATHS.has(sfx_name):
 		return
 	var path: String = SFX_PATHS[sfx_name]
@@ -44,12 +44,49 @@ func play_sfx(sfx_name: String) -> void:
 	var player: AudioStreamPlayer = _players[_player_index]
 	_player_index = (_player_index + 1) % _players.size()
 	player.stream = _sfx_streams[path]
-	player.volume_db = _linear_to_db(AppSettings.sfx_volume)
+	player.pitch_scale = clampf(pitch, 0.25, 4.0)
+	player.volume_db = _linear_to_db(AppSettings.sfx_volume * clampf(volume_scale, 0.0, 2.0))
 	player.play()
 
 
 func play_ui_click() -> void:
 	play_sfx("click")
+
+
+func play_match(chain: int = 1) -> void:
+	play_sfx("match", 1.0 + minf(float(maxi(chain, 1) - 1), 10.0) * 0.055)
+
+
+func play_combo(tier: int, chain: int = 1) -> void:
+	var base := 1.0 + minf(float(maxi(chain, 1) - 1), 10.0) * 0.05
+	play_sfx("coin", base + float(tier) * 0.08, 1.0)
+	if tier >= 2:
+		play_sfx("win", 0.92 + float(tier) * 0.06, 0.42)
+
+
+func play_jackpot() -> void:
+	play_sfx("win", 0.82, 1.0)
+	play_sfx("coin", 1.25, 1.0)
+	play_sfx("coin", 1.55, 0.8)
+
+
+func play_fever() -> void:
+	play_sfx("win", 1.12, 0.75)
+	play_sfx("coin", 1.3, 0.9)
+
+
+func play_coin_burst(count: int = 6) -> void:
+	var total := clampi(count, 1, 6)
+	for i in range(total):
+		if i == 0:
+			play_sfx("coin", 1.0, 0.9)
+			continue
+		var timer := get_tree().create_timer(0.05 * float(i))
+		timer.timeout.connect(_play_coin_pitch.bind(1.0 + 0.08 * float(i)))
+
+
+func _play_coin_pitch(pitch: float) -> void:
+	play_sfx("coin", pitch, 0.8)
 
 
 func play_music() -> void:

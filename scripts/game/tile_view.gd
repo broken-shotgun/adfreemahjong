@@ -10,6 +10,8 @@ var _base: TextureRect
 var _face: TextureRect
 var _shade: ColorRect
 var _glow: Panel
+var _bonus_tint: ColorRect
+var _bonus_badge: TextureRect
 var _selected := false
 var _free := true
 var _hint := false
@@ -19,6 +21,7 @@ var _theme_id := "ivory"
 
 var _anim: Tween
 var _hint_tween: Tween
+var _bonus_tween: Tween
 
 
 func _ready() -> void:
@@ -57,6 +60,13 @@ func setup(value: MahjongTile, base_texture: Texture2D, theme_id: String = "ivor
 	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_face)
 
+	if tile.bonus == "gold" or tile.bonus == "scatter":
+		_bonus_tint = ColorRect.new()
+		_bonus_tint.color = Color(1.0, 0.82, 0.29, 0.28) if tile.bonus == "gold" else Color(0.38, 0.9, 0.86, 0.24)
+		_bonus_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_bonus_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_bonus_tint)
+
 	_shade = ColorRect.new()
 	_shade.color = Color(0.02, 0.06, 0.05, 0.38)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -70,8 +80,33 @@ func setup(value: MahjongTile, base_texture: Texture2D, theme_id: String = "ivor
 	_glow.visible = false
 	add_child(_glow)
 
+	if not tile.bonus.is_empty():
+		_add_bonus_badge(tile.bonus)
+
 	tooltip_text = MatchRules.face_label(tile.face_id)
 	_update_visuals()
+
+
+func _add_bonus_badge(kind: String) -> void:
+	_bonus_badge = TextureRect.new()
+	_bonus_badge.texture = load("res://assets/ui/icon_gold.svg" if kind == "gold" else "res://assets/ui/icon_scatter.svg")
+	_bonus_badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bonus_badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_bonus_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bonus_badge.anchor_left = 0.64
+	_bonus_badge.anchor_top = 0.02
+	_bonus_badge.anchor_right = 0.98
+	_bonus_badge.anchor_bottom = 0.36
+	_bonus_badge.pivot_offset = _bonus_badge.size * 0.5
+	add_child(_bonus_badge)
+	if AppSettings.reduce_motion:
+		return
+	_bonus_tween = create_tween().set_loops()
+	_bonus_tween.tween_property(_bonus_badge, "modulate:a", 0.45, 0.65).set_trans(Tween.TRANS_SINE)
+	_bonus_tween.tween_property(_bonus_badge, "modulate:a", 1.0, 0.65).set_trans(Tween.TRANS_SINE)
+	if _bonus_tint != null:
+		_bonus_tween.parallel().tween_property(_bonus_tint, "color:a", 0.14, 0.65).set_trans(Tween.TRANS_SINE)
+		_bonus_tween.parallel().tween_property(_bonus_tint, "color:a", 0.34, 0.65).set_trans(Tween.TRANS_SINE)
 
 
 func set_board_position(value: Vector2) -> void:
@@ -147,10 +182,10 @@ func remove_animated(on_done: Callable = Callable()) -> void:
 			on_done.call()
 		return
 	_anim = create_tween()
-	_anim.set_parallel(true)
-	_anim.tween_property(self, "scale", Vector2(0.22, 0.22), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	_anim.tween_property(self, "modulate:a", 0.0, 0.18)
-	_anim.chain().tween_callback(func() -> void:
+	_anim.tween_property(self, "scale", Vector2(1.16, 1.16), 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_anim.tween_property(self, "scale", Vector2(0.2, 0.2), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	_anim.parallel().tween_property(self, "modulate:a", 0.0, 0.18).set_delay(0.06)
+	_anim.tween_callback(func() -> void:
 		visible = false
 		if on_done.is_valid():
 			on_done.call()

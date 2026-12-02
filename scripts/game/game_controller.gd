@@ -15,12 +15,17 @@ var elapsed := 0.0
 var helper_uses := 0
 var history: Array = []
 var session_coins := 0
+var session_spin_bonus := 0
 var total_tiles := 0
 var completed := false
 var paused := false
 
+var tracker: ComboTracker
+var celebration: Celebration
+
 var _time_accum := 0.0
 var _hint_timer := 0.0
+var _fever_active := false
 var _modal: Dictionary = {}
 
 var coin_label: Label
@@ -30,10 +35,17 @@ var combo_label: Label
 var tiles_label: Label
 var progress: ProgressBar
 var undo_button: Button
+var heat_bar: ProgressBar
+var heat_caption: Label
+var fever_label: Label
+var jackpot_label: Label
+var jackpot_bar: ProgressBar
+var scatter_icons: Array = []
 
 
 func _ready() -> void:
 	theme = UI.theme()
+	tracker = ComboTracker.new()
 	level_id = GameState.pending_level_id
 	if level_id <= 0:
 		level_id = 1
@@ -54,7 +66,11 @@ func _ready() -> void:
 	var note := UI.label("Hint, Shuffle & Undo are unlimited.", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	col.add_child(note)
 
+	celebration = Celebration.new()
+	add_child(celebration)
+
 	Economy.coins_changed.connect(_on_coins_changed)
+	Economy.jackpot_changed.connect(_on_jackpot_changed)
 	_on_coins_changed(Economy.coins())
 	AudioManager.play_music()
 
@@ -91,8 +107,10 @@ func _build_header(col: VBoxContainer) -> void:
 func _build_hud(col: VBoxContainer) -> void:
 	var panel := UI.panel("HudPanel")
 	col.add_child(panel)
+	var box := UI.vbox(8)
+	panel.add_child(box)
 	var row := UI.hbox(10)
-	panel.add_child(row)
+	box.add_child(row)
 
 	var score_stat := _make_stat("SCORE", "ScoreLabel", 150)
 	score_label = score_stat["value"]
@@ -121,6 +139,53 @@ func _build_hud(col: VBoxContainer) -> void:
 	progress = UI.progress_bar(0.0, 1.0, 12)
 	progress_box.add_child(progress)
 	row.add_child(progress_box)
+
+	box.add_child(_build_casino_hud())
+
+
+func _build_casino_hud() -> HBoxContainer:
+	var row := UI.hbox(12)
+	row.add_child(UI.icon("res://assets/ui/icon_heat.svg", 30))
+
+	var heat_box := UI.vbox(2)
+	heat_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heat_caption = UI.label("HEAT 0%", "TinyLabel")
+	heat_box.add_child(heat_caption)
+	heat_bar = UI.progress_bar(0.0, Balance.HEAT_MAX, 14)
+	heat_box.add_child(heat_bar)
+	row.add_child(heat_box)
+
+	fever_label = UI.label("", "FeverLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	fever_label.custom_minimum_size = Vector2(130, 0)
+	row.add_child(fever_label)
+	row.add_child(UI.divider(true, 34))
+
+	row.add_child(UI.icon("res://assets/ui/icon_jackpot.svg", 34))
+	var jackpot_box := UI.vbox(2)
+	jackpot_box.custom_minimum_size = Vector2(240, 0)
+	var jackpot_top := UI.hbox(6)
+	jackpot_top.add_child(UI.label("JACKPOT", "TinyLabel"))
+	jackpot_top.add_child(UI.hspacer())
+	jackpot_label = UI.label(UI.format_number(Economy.jackpot_pot()), "GoldLabel", HORIZONTAL_ALIGNMENT_RIGHT)
+	jackpot_top.add_child(jackpot_label)
+	jackpot_box.add_child(jackpot_top)
+	jackpot_bar = UI.progress_bar(0.0, Balance.JACKPOT_CHARGE_MAX, 10)
+	jackpot_box.add_child(jackpot_bar)
+	row.add_child(jackpot_box)
+	row.add_child(UI.divider(true, 34))
+
+	var scatter_box := UI.vbox(2)
+	var scatter_caption := UI.label("LANTERNS", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	scatter_box.add_child(scatter_caption)
+	var scatter_row := UI.hbox(4, BoxContainer.ALIGNMENT_CENTER)
+	for i in range(3):
+		var lantern := UI.icon("res://assets/ui/icon_scatter.svg", 28)
+		lantern.modulate = Color(1, 1, 1, 0.22)
+		scatter_row.add_child(lantern)
+		scatter_icons.append(lantern)
+	scatter_box.add_child(scatter_row)
+	row.add_child(scatter_box)
+	return row
 
 
 func _make_stat(caption: String, variation: String, width: int) -> Dictionary:
@@ -185,13 +250,14 @@ func _load_board() -> bool:
 		return false
 
 	model = BoardModel.new()
-	if not model.setup(layout, generated["assignments"]):
+	if not model.setup(layout, generated["assignments"], generated.get("bonus_tiles", {})):
 		_show_fatal("This arrangement has missing tiles.")
 		return false
 
 	total_tiles = model.tiles.size()
 
 	if resume.is_empty():
+		tracker.reset()
 		SaveManager.clear_resume()
 	else:
 		if resume.has("board") and resume["board"] is Dictionary:
@@ -200,15 +266,25 @@ func _load_board() -> bool:
 				elapsed = maxf(0.0, float(resume.get("elapsed", 0.0)))
 				helper_uses = maxi(0, int(resume.get("helper_uses", 0)))
 				session_coins = maxi(0, int(resume.get("session_coins", 0)))
+				session_spin_bonus = maxi(0, int(resume.get("session_spin_bonus", 0)))
 				_load_history(resume.get("history", []))
+				if resume.get("tracker") is Dictionary:
+					tracker.apply_dict(resume["tracker"])
+					tracker.resume(Time.get_ticks_msec())
+				else:
+					tracker.reset()
 			else:
 				push_warning("Ignoring invalid resume board for level %d" % level_id)
+				tracker.reset()
 
 	board_view.build(model, layout, Economy.equipped_theme_id())
 	selected_tile = null
 	board_view.select_tile(null)
+	_fever_active = tracker.is_fever(Time.get_ticks_msec())
+	celebration.set_fever(_fever_active)
 	_update_hud()
 	_update_combo()
+	_update_casino_hud(Time.get_ticks_msec())
 
 	if model.remaining_count() > 0 and not model.has_moves():
 		UI.toast(self, "No moves left — shuffle is free.")
@@ -224,12 +300,17 @@ func _load_history(raw: Variant) -> void:
 			continue
 		if not entry.has("a") or not entry.has("b"):
 			continue
-		history.append({
+		var loaded := {
 			"a": int(entry.get("a", -1)),
 			"b": int(entry.get("b", -1)),
 			"points": int(entry.get("points", 0)),
 			"coins": int(entry.get("coins", 0)),
-		})
+		}
+		if entry.get("tracker") is Dictionary:
+			loaded["tracker"] = entry["tracker"].duplicate(true)
+		if entry.get("jackpot_pot") != null:
+			loaded["jackpot_pot"] = int(entry["jackpot_pot"])
+		history.append(loaded)
 
 
 func _process(delta: float) -> void:
@@ -240,16 +321,20 @@ func _process(delta: float) -> void:
 
 	elapsed += delta
 	_time_accum += delta
+	var now := Time.get_ticks_msec()
+	tracker.tick(now)
 	if _time_accum >= 0.2:
 		_time_accum = 0.0
 		if time_label != null:
 			time_label.text = UI.format_time(elapsed)
-
-	if combo_timer > 0.0:
-		combo_timer = maxf(0.0, combo_timer - delta)
-		if combo_timer <= 0.0:
-			combo = 0
-			_update_combo()
+		var fever_now := tracker.is_fever(now)
+		if fever_now != _fever_active:
+			_fever_active = fever_now
+			celebration.set_fever(fever_now)
+		_update_combo()
+		_update_casino_hud(now)
+		if model != null:
+			board_view.set_heat(tracker.heat / Balance.HEAT_MAX, fever_now)
 
 	if _hint_timer > 0.0:
 		_hint_timer = maxf(0.0, _hint_timer - delta)
@@ -292,41 +377,146 @@ func _do_match(a: MahjongTile, b: MahjongTile) -> void:
 	board_view.select_tile(null)
 	board_view.clear_hint()
 
-	if combo > 0 and combo_timer > 0.0:
-		combo = mini(combo + 1, Balance.COMBO_MULTS.size())
-	else:
-		combo = 1
-	combo_timer = float(Balance.COMBO_WINDOW_MS) / 1000.0
-	_update_combo()
-
-	var points := Balance.points_for_match(combo)
-	var coins := Balance.coins_for_points(points)
+	var now := Time.get_ticks_msec()
+	var golden := (1 if a.bonus == "gold" else 0) + (1 if b.bonus == "gold" else 0)
+	var scatter := (1 if a.bonus == "scatter" else 0) + (1 if b.bonus == "scatter" else 0)
+	var tracker_before := tracker.to_dict()
+	var pot_before := Economy.jackpot_pot()
 	var center := (board_view.tile_center(a) + board_view.tile_center(b)) * 0.5
+
+	var result := tracker.record_match({
+		"face_id": a.face_id,
+		"group_id": a.group_id,
+		"suit": ComboTracker.suit_for(a.face_id),
+		"golden": golden,
+		"scatter": scatter,
+	}, now)
 
 	model.remove_pair(a, b)
 	board_view.remove_pair(a, b)
 	board_view.update_free_state()
 
-	score += points
-	session_coins += coins
+	if model.is_clear():
+		_merge_combo_result(result, tracker.record_clear(now))
+
+	combo = int(result["chain"])
+	var combos: Array = result["combos"]
+	var fever_active := bool(result["fever_active"])
+	var fever_started := bool(result["fever_started"])
+	var base_points := int(round(float(Balance.POINTS_PER_MATCH) * float(result["multiplier"])))
+	var combo_points := int(result["combo_points"])
+	var total_points := base_points + combo_points
+	var base_coins := Balance.coins_for_points(base_points)
+	var combo_coins := int(round(float(result["combo_coins"]) * (Balance.FEVER_COIN_MULT if fever_active else 1.0)))
+	var contribution := Balance.jackpot_contribution(base_coins + combo_coins)
+	Economy.contribute_jackpot(contribution, false)
+	var jackpot_amount := Economy.claim_jackpot() if bool(result["jackpot"]) else 0
+	var total_coins := base_coins + combo_coins + jackpot_amount
+
+	score += total_points
+	session_coins += total_coins
 	history.append({
 		"a": a.slot_id,
 		"b": b.slot_id,
-		"points": points,
-		"coins": coins,
+		"points": total_points,
+		"coins": total_coins,
+		"tracker": tracker_before,
+		"jackpot_pot": pot_before,
 	})
 	_bump_stat("matches")
-	Economy.add_coins(coins, "match")
-	AudioManager.play_sfx("match")
-	AudioManager.haptic(12)
-	_spawn_score_popup(points, center)
+	_record_combo_progress(result, golden, scatter, jackpot_amount)
+	Economy.add_coins(total_coins, "match")
+
+	AudioManager.play_match(combo)
+	if not combos.is_empty():
+		var top_tier := 1
+		for combo_id in combos:
+			top_tier = maxi(top_tier, int(ComboDefs.get_def(str(combo_id)).get("tier", 1)))
+		AudioManager.play_combo(top_tier, combo)
+	if jackpot_amount > 0:
+		AudioManager.play_jackpot()
+	if fever_started:
+		AudioManager.play_fever()
+		celebration.set_fever(true)
+		_fever_active = true
+	AudioManager.haptic(12 + combos.size() * 4 + (24 if jackpot_amount > 0 else 0))
+
+	var display := result.duplicate(true)
+	display["jackpot"] = jackpot_amount
+	display["combo_coins"] = combo_coins
+	var global_center := board_view.get_global_transform() * center
+	celebration.celebrate(display, global_center, board_view)
+	_spawn_score_popup(total_points, center)
 	_save_resume()
 	_update_hud()
+	_update_combo()
+	_update_casino_hud(now)
 
 	if model.is_clear():
 		_on_level_clear()
 	elif not model.has_moves():
 		UI.toast(self, "No moves left — shuffle is free.")
+
+
+func _merge_combo_result(base: Dictionary, extra: Dictionary) -> void:
+	base["combo_points"] = int(base.get("combo_points", 0)) + int(extra.get("combo_points", 0))
+	base["combo_coins"] = int(base.get("combo_coins", 0)) + int(extra.get("combo_coins", 0))
+	var combos: Array = base.get("combos", [])
+	for combo_id in extra.get("combos", []):
+		combos.append(combo_id)
+	base["combos"] = combos
+	base["heat"] = extra.get("heat", base.get("heat", 0.0))
+	base["jackpot_charge"] = extra.get("jackpot_charge", base.get("jackpot_charge", 0.0))
+
+
+func _record_combo_progress(result: Dictionary, golden: int, scatter: int, jackpot_amount: int) -> void:
+	var stats: Dictionary = SaveManager.data.get("stats", {})
+	stats["best_chain"] = maxi(int(stats.get("best_chain", 0)), int(result.get("best_chain", 0)))
+	stats["best_multiplier"] = maxf(float(stats.get("best_multiplier", 1.0)), float(result.get("best_multiplier", 1.0)))
+	var combos: Array = result.get("combos", [])
+	stats["combos_triggered"] = int(stats.get("combos_triggered", 0)) + combos.size()
+	stats["golden_matches"] = int(stats.get("golden_matches", 0)) + golden
+	if "scatter_bonus" in combos:
+		stats["scatter_sets"] = int(stats.get("scatter_sets", 0)) + 1
+	if jackpot_amount > 0:
+		stats["jackpots_won"] = int(stats.get("jackpots_won", 0)) + 1
+		stats["jackpot_coins"] = int(stats.get("jackpot_coins", 0)) + jackpot_amount
+	SaveManager.data["stats"] = stats
+	for combo_id in combos:
+		SaveManager.register_combo(str(combo_id))
+	if _codex_complete():
+		SaveManager.unlock_achievement("codex_complete")
+	_check_achievements(combos, result)
+
+
+func _codex_complete() -> bool:
+	for combo_id in ComboDefs.order():
+		if SaveManager.combo_count(str(combo_id)) <= 0:
+			return false
+	return true
+
+
+func _check_achievements(combos: Array, result: Dictionary) -> void:
+	if not combos.is_empty():
+		SaveManager.unlock_achievement("first_combo")
+	if int(result.get("best_chain", 0)) >= 5:
+		SaveManager.unlock_achievement("chain_5")
+	if int(result.get("best_chain", 0)) >= 10:
+		SaveManager.unlock_achievement("chain_10")
+	if bool(result.get("fever_started", false)):
+		SaveManager.unlock_achievement("first_fever")
+	if int(result.get("chain", 0)) >= 3:
+		SaveManager.unlock_achievement("first_big3")
+	if "scatter_bonus" in combos:
+		SaveManager.unlock_achievement("lantern_master")
+	if "quad" in combos:
+		SaveManager.unlock_achievement("four_of_a_kind")
+	if "wind_sweep" in combos:
+		SaveManager.unlock_achievement("wind_sweep")
+	if "dragon_rally" in combos:
+		SaveManager.unlock_achievement("dragon_rally")
+	if int(result.get("jackpot", 0)) > 0:
+		SaveManager.unlock_achievement("first_jackpot")
 
 
 func _spawn_score_popup(points: int, center: Vector2) -> void:
@@ -375,8 +565,17 @@ func _on_undo() -> void:
 	score = maxi(0, score - points)
 	session_coins = maxi(0, session_coins - coins)
 	helper_uses += 1
-	combo = 0
+	if entry.get("jackpot_pot") != null:
+		Economy.set_jackpot_pot(int(entry["jackpot_pot"]))
+	if entry.get("tracker") is Dictionary:
+		tracker.apply_dict(entry["tracker"])
+	else:
+		tracker.break_chain()
+	combo = tracker.chain
 	combo_timer = 0.0
+	var now := Time.get_ticks_msec()
+	_fever_active = tracker.is_fever(now)
+	celebration.set_fever(_fever_active)
 	if coins > 0:
 		Economy.remove_coins(coins)
 	_bump_stat("undos")
@@ -384,6 +583,7 @@ func _on_undo() -> void:
 	AudioManager.haptic(10)
 	_save_resume()
 	_update_combo()
+	_update_casino_hud(now)
 	_update_hud()
 
 
@@ -421,11 +621,15 @@ func _on_shuffle() -> void:
 	board_view.clear_hint()
 	helper_uses += 1
 	_bump_stat("shuffles")
+	var now := Time.get_ticks_msec()
+	tracker.notify_shuffle(now)
 	board_view.refresh_faces(true)
 	board_view.update_free_state()
 	AudioManager.play_sfx("shuffle")
 	AudioManager.haptic(20)
 	_save_resume()
+	_update_combo()
+	_update_casino_hud(now)
 	_update_hud()
 
 
@@ -443,17 +647,61 @@ func _on_level_clear() -> void:
 	var bonus := Balance.COMPLETION_COIN_BONUS if first_clear else Balance.REPLAY_COMPLETION_BONUS
 	var stars := Balance.stars_for_helper_uses(helper_uses)
 
+	Economy.contribute_jackpot(Balance.jackpot_contribution(bonus), false)
 	Economy.add_coins(bonus, "completion")
 	session_coins += bonus
+	SaveManager.unlock_achievement("first_clear")
+	if stars >= 3:
+		SaveManager.unlock_achievement("three_stars")
 	SaveManager.record_level_result(level_id, stars, score, first_clear)
 	SaveManager.clear_resume()
 	_update_hud()
+	_update_casino_hud(Time.get_ticks_msec())
 
-	await get_tree().create_timer(0.42).timeout
+	await get_tree().create_timer(0.5).timeout
+	_run_bonus_spin()
+	await get_tree().create_timer(0.95).timeout
 	_show_results(stars, bonus, first_clear)
 
 
+func _run_bonus_spin() -> void:
+	var spins := Balance.BONUS_SPIN_MIN
+	if tracker.scatter_count >= 3:
+		spins += 1
+	if tracker.fever_count > 0:
+		spins += 1
+	spins = mini(spins, Balance.BONUS_SPIN_MAX)
+
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var total := 0
+	for i in range(spins):
+		var gain := rng.randi_range(40, 120)
+		if rng.randf() > 0.9:
+			gain *= 5
+		total += gain
+
+	session_spin_bonus += total
+	session_coins += total
+	Economy.add_coins(total, "bonus_spin")
+	var stats: Dictionary = SaveManager.data.get("stats", {})
+	stats["bonus_spins"] = int(stats.get("bonus_spins", 0)) + spins
+	SaveManager.data["stats"] = stats
+	SaveManager.unlock_achievement("bonus_spin")
+	SaveManager.save_game()
+
+	var local_center := board_view.size * 0.5
+	var global_center := board_view.get_global_transform() * local_center
+	celebration.bonus_spin(total, spins, global_center, board_view)
+	AudioManager.play_coin_burst(8)
+	AudioManager.play_sfx("win", 1.25, 0.5)
+	AudioManager.haptic(30)
+	_update_hud()
+
+
 func _show_results(stars: int, bonus: int, first_clear: bool) -> void:
+	celebration.clear_transient()
+	_fever_active = false
 	paused = true
 	var is_final := level_id >= LevelCatalog.level_count()
 	_modal = UI.show_modal(self, 800)
@@ -476,6 +724,12 @@ func _show_results(stars: int, bonus: int, first_clear: bool) -> void:
 	_add_result_row(content, "Score", UI.format_number(score))
 	_add_result_row(content, "Time", UI.format_time(elapsed))
 	_add_result_row(content, "Helpers used", str(helper_uses))
+	_add_result_row(content, "Best combo", "x%.1f" % tracker.best_multiplier)
+	_add_result_row(content, "Longest chain", str(tracker.best_chain))
+	if tracker.jackpots > 0:
+		_add_result_row(content, "Jackpots", str(tracker.jackpots))
+	if session_spin_bonus > 0:
+		_add_result_row(content, "Bonus spin", "+%s" % UI.format_number(session_spin_bonus))
 	_add_result_row(content, "J-coins earned", "+%s" % UI.format_number(session_coins))
 
 	var bonus_label := "First clear bonus  +%s" % UI.format_number(Balance.COMPLETION_COIN_BONUS) if first_clear else "Replay bonus  +%s" % UI.format_number(Balance.REPLAY_COMPLETION_BONUS)
@@ -617,6 +871,11 @@ func _on_coins_changed(total: int) -> void:
 		coin_label.text = UI.format_number(total)
 
 
+func _on_jackpot_changed(total: int) -> void:
+	if jackpot_label != null:
+		jackpot_label.text = UI.format_number(total)
+
+
 func _update_hud() -> void:
 	if model == null:
 		return
@@ -636,14 +895,50 @@ func _update_hud() -> void:
 
 
 func _update_combo() -> void:
-	if combo_label == null:
+	if combo_label == null or tracker == null:
 		return
-	if combo <= 1:
-		combo_label.text = "x1.0"
+	var now := Time.get_ticks_msec()
+	var mult := tracker.multiplier(now)
+	combo_label.text = "x%.1f" % mult
+	if tracker.is_fever(now):
+		combo_label.add_theme_color_override("font_color", UI.DANGER)
+	elif tracker.chain <= 1:
 		combo_label.add_theme_color_override("font_color", UI.MUTED)
 	else:
-		combo_label.text = "x%.1f" % Balance.combo_multiplier(combo)
 		combo_label.add_theme_color_override("font_color", UI.GOLD_LIGHT)
+
+
+func _update_casino_hud(now_ms: int) -> void:
+	if tracker == null:
+		return
+	if heat_bar != null:
+		heat_bar.value = tracker.heat
+		heat_bar.add_theme_stylebox_override("fill", UI.style(_heat_color(tracker.heat), 8))
+	if heat_caption != null:
+		heat_caption.text = "HEAT %d%%" % int(round(tracker.heat))
+	var fever := tracker.is_fever(now_ms)
+	if fever_label != null:
+		fever_label.text = "FEVER" if fever else ""
+	if jackpot_bar != null:
+		jackpot_bar.value = tracker.jackpot_charge
+		jackpot_bar.add_theme_stylebox_override("fill", UI.style(UI.GOLD_LIGHT if tracker.jackpot_charge > 70.0 else UI.GOLD, 8))
+	if jackpot_label != null:
+		jackpot_label.text = UI.format_number(Economy.jackpot_pot())
+	for i in range(scatter_icons.size()):
+		var lantern: TextureRect = scatter_icons[i]
+		if i < tracker.scatter_count:
+			lantern.modulate = UI.GOLD_LIGHT
+		else:
+			lantern.modulate = Color(1, 1, 1, 0.22)
+	if board_view != null and model != null:
+		board_view.set_heat(tracker.heat / Balance.HEAT_MAX, fever)
+
+
+func _heat_color(value: float) -> Color:
+	var t := clampf(value / Balance.HEAT_MAX, 0.0, 1.0)
+	if t < 0.5:
+		return UI.JADE.lerp(UI.GOLD_LIGHT, t * 2.0)
+	return UI.GOLD_LIGHT.lerp(UI.DANGER, (t - 0.5) * 2.0)
 
 
 func _save_resume() -> void:
@@ -657,6 +952,8 @@ func _save_resume() -> void:
 		"helper_uses": helper_uses,
 		"history": history.duplicate(true),
 		"session_coins": session_coins,
+		"session_spin_bonus": session_spin_bonus,
+		"tracker": tracker.to_dict(),
 		"saved_at": Time.get_unix_time_from_system(),
 	})
 

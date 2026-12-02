@@ -8,6 +8,7 @@ var x: float = 0.0
 var y: float = 0.0
 var z: int = 0
 var removed: bool = false
+var bonus: String = ""
 var covered_by: Array = []
 var left_blockers: Array = []
 var right_blockers: Array = []

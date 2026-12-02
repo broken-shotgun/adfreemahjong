@@ -56,6 +56,10 @@ static func _build_theme() -> Theme:
 	_label_variation(t, "ScoreLabel", heading_bold, 44, GOLD)
 	_label_variation(t, "ComboLabel", heading_bold, 30, GOLD)
 	_label_variation(t, "PopupLabel", heading_bold, 44, GOLD_LIGHT, true)
+	_label_variation(t, "MegaLabel", heading_bold, 76, GOLD_LIGHT, true)
+	_label_variation(t, "JackpotLabel", heading_bold, 54, GOLD_LIGHT, true)
+	_label_variation(t, "FeverLabel", heading_bold, 30, DANGER, true)
+	_label_variation(t, "ChipLabel", body, 24, CREAM, true)
 	_label_variation(t, "DangerLabel", body, 28, DANGER)
 	_label_variation(t, "WordmarkLabel", heading_bold, 104, CREAM, true)
 

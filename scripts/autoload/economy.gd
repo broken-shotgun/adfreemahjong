@@ -2,6 +2,7 @@ extends Node
 
 signal coins_changed(total: int)
 signal cosmetics_changed
+signal jackpot_changed(total: int)
 
 var _initialized := false
 
@@ -167,3 +168,34 @@ func current_theme() -> Dictionary:
 
 func current_background() -> Dictionary:
 	return StoreCatalog.find_background(equipped_background_id())
+
+
+func jackpot_pot() -> int:
+	ensure_defaults()
+	return maxi(Balance.JACKPOT_SEED, int(SaveManager.data.get("jackpot_pot", Balance.JACKPOT_SEED)))
+
+
+func contribute_jackpot(amount: int, save: bool = true) -> void:
+	if amount <= 0:
+		return
+	ensure_defaults()
+	var pot := jackpot_pot() + amount
+	SaveManager.data["jackpot_pot"] = pot
+	if save:
+		SaveManager.save_game()
+	jackpot_changed.emit(pot)
+
+
+func set_jackpot_pot(value: int, save: bool = true) -> void:
+	ensure_defaults()
+	SaveManager.data["jackpot_pot"] = maxi(Balance.JACKPOT_SEED, value)
+	if save:
+		SaveManager.save_game()
+	jackpot_changed.emit(jackpot_pot())
+
+
+func claim_jackpot() -> int:
+	ensure_defaults()
+	var pot := jackpot_pot()
+	set_jackpot_pot(Balance.JACKPOT_SEED)
+	return pot

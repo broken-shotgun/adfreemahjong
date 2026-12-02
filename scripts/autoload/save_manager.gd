@@ -36,6 +36,7 @@ func default_data() -> Dictionary:
 			"sfx": 0.8,
 			"vibration": true,
 			"reduce_motion": false,
+			"reduce_flashing": false,
 		},
 		"stats": {
 			"matches": 0,
@@ -45,7 +46,18 @@ func default_data() -> Dictionary:
 			"shuffles": 0,
 			"undos": 0,
 			"tutorial_seen": false,
+			"best_chain": 0,
+			"best_multiplier": 1.0,
+			"combos_triggered": 0,
+			"jackpots_won": 0,
+			"jackpot_coins": 0,
+			"golden_matches": 0,
+			"scatter_sets": 0,
+			"bonus_spins": 0,
 		},
+		"jackpot_pot": Balance.JACKPOT_SEED,
+		"codex": {},
+		"achievements": {},
 		"resume": null,
 	}
 
@@ -167,6 +179,37 @@ func add_stat(key: String, amount: int = 1) -> void:
 
 func stats() -> Dictionary:
 	return data.get("stats", {})
+
+
+func register_combo(combo_id: String, amount: int = 1) -> void:
+	var codex: Dictionary = data.get("codex", {})
+	codex[combo_id] = int(codex.get(combo_id, 0)) + amount
+	data["codex"] = codex
+
+
+func combo_count(combo_id: String) -> int:
+	return int(data.get("codex", {}).get(combo_id, 0))
+
+
+func codex() -> Dictionary:
+	return data.get("codex", {})
+
+
+func unlock_achievement(achievement_id: String) -> bool:
+	var unlocked: Dictionary = data.get("achievements", {})
+	if unlocked.has(achievement_id):
+		return false
+	unlocked[achievement_id] = true
+	data["achievements"] = unlocked
+	return true
+
+
+func has_achievement(achievement_id: String) -> bool:
+	return bool(data.get("achievements", {}).get(achievement_id, false))
+
+
+func achievements() -> Dictionary:
+	return data.get("achievements", {})
 
 
 func reset_progress() -> void:

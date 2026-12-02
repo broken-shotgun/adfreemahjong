@@ -89,6 +89,10 @@ func _build_actions(center: VBoxContainer) -> void:
 	store.pressed.connect(func() -> void: SceneRouter.goto_store())
 	actions.add_child(store)
 
+	var codex := UI.button("Combo Codex", "res://assets/ui/icon_combo.svg", "GhostButton", 84)
+	codex.pressed.connect(func() -> void: SceneRouter.goto_combo_codex())
+	actions.add_child(codex)
+
 	var help := UI.button("How to Play", "res://assets/ui/icon_help.svg", "GhostButton", 84)
 	help.pressed.connect(_show_tutorial)
 	actions.add_child(help)

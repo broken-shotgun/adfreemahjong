@@ -6,6 +6,7 @@ var music_volume: float = 0.55
 var sfx_volume: float = 0.8
 var vibration: bool = true
 var reduce_motion: bool = false
+var reduce_flashing: bool = false
 
 
 func _ready() -> void:
@@ -17,6 +18,7 @@ func reload() -> void:
 	sfx_volume = clampf(float(SaveManager.get_setting("sfx", 0.8)), 0.0, 1.0)
 	vibration = bool(SaveManager.get_setting("vibration", true))
 	reduce_motion = bool(SaveManager.get_setting("reduce_motion", false))
+	reduce_flashing = bool(SaveManager.get_setting("reduce_flashing", false))
 	changed.emit()
 
 
@@ -41,4 +43,10 @@ func set_vibration(enabled: bool) -> void:
 func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
 	SaveManager.set_setting("reduce_motion", reduce_motion)
+	changed.emit()
+
+
+func set_reduce_flashing(enabled: bool) -> void:
+	reduce_flashing = enabled
+	SaveManager.set_setting("reduce_flashing", reduce_flashing)
 	changed.emit()

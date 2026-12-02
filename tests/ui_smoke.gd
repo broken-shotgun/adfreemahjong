@@ -17,6 +17,7 @@ func _ready() -> void:
 	await _audit("res://scenes/game_board.tscn", "game board", 1)
 	await _audit("res://scenes/store.tscn", "store")
 	await _audit("res://scenes/settings.tscn", "settings")
+	await _audit("res://scenes/combo_codex.tscn", "combo codex")
 	await _audit_all_levels()
 
 	await _test_store_tabs()
@@ -191,10 +192,12 @@ func _test_level_completion() -> void:
 	_check(SaveManager.get_resume() == null, "completion clears saved resume")
 	_check(game.history.size() > 20, "completion exercised the match history")
 
-	await get_tree().create_timer(0.6).timeout
+	await get_tree().create_timer(1.8).timeout
+	_check(game.session_spin_bonus > 0, "completion awards a bonus spin")
 	_check(game._modal_active(), "completion opens the results modal")
 	var modal_text := _all_label_text(game._modal["content"])
 	_check("Arrangement Complete" in modal_text, "results modal shows the completion title")
+	_check("Bonus spin" in modal_text, "results modal shows the bonus spin")
 	_check("J-coins earned" in modal_text, "results modal shows earned J-coins")
 	await _free_viewport()
 

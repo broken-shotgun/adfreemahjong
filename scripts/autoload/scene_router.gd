@@ -5,6 +5,7 @@ const LEVEL_SELECT := "res://scenes/level_select.tscn"
 const GAME_BOARD := "res://scenes/game_board.tscn"
 const STORE := "res://scenes/store.tscn"
 const SETTINGS := "res://scenes/settings.tscn"
+const COMBO_CODEX := "res://scenes/combo_codex.tscn"
 
 var _overlay: ColorRect
 var _busy := false
@@ -59,6 +60,10 @@ func goto_store() -> void:
 
 func goto_settings() -> void:
 	goto(SETTINGS)
+
+
+func goto_combo_codex() -> void:
+	goto(COMBO_CODEX)
 
 
 func goto_game(level_id: int, use_resume: bool = true) -> void:

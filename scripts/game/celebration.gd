@@ -1,0 +1,249 @@
+class_name Celebration
+extends Control
+
+const CELEBRATION_Z := 3500
+
+var _fever_rect: ColorRect
+var _fever_tween: Tween
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	z_index = CELEBRATION_Z
+
+
+func celebrate(result: Dictionary, global_center: Vector2, board: Control) -> void:
+	var center := get_global_transform().affine_inverse() * global_center
+	var ids: Array = result.get("combos", [])
+	var jackpot := int(result.get("jackpot", 0))
+	var fever_started := bool(result.get("fever_started", false))
+	var golden := int(result.get("golden_count", 0))
+	var scatter := int(result.get("scatter_count", 0))
+	var coins := int(result.get("combo_coins", 0))
+
+	var defs: Array = []
+	for id in ids:
+		var def := ComboDefs.get_def(str(id))
+		if not def.is_empty():
+			defs.append(def)
+	defs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("tier", 0)) > int(b.get("tier", 0))
+	)
+
+	var offset := -30.0
+	var shown := 0
+	for def in defs:
+		if shown >= 3:
+			break
+		var id := str(def.get("id", ""))
+		_banner(str(def.get("name", "")), ComboDefs.color(id), center + Vector2(0, offset), int(def.get("tier", 1)))
+		offset -= 64.0
+		shown += 1
+
+	if defs.size() > shown:
+		_float_text("+%d COMBO" % (defs.size() - shown), UI.GOLD_LIGHT, center + Vector2(0, offset), 26)
+
+	var flash_color := UI.GOLD_LIGHT
+	if not defs.is_empty():
+		flash_color = ComboDefs.tier_color(int(defs[0].get("tier", 1)))
+	if golden > 0 or scatter > 0:
+		flash_color = UI.GOLD_LIGHT
+
+	if jackpot > 0:
+		_jackpot(jackpot, center, board)
+	elif fever_started:
+		_banner("FEVER!", UI.DANGER, center + Vector2(0, offset - 6.0), 4)
+		flash(UI.DANGER, 0.32, 0.35)
+		shake_board(board)
+	else:
+		flash(flash_color, 0.10 + 0.04 * mini(3, shown), 0.26)
+		if not defs.is_empty() and int(defs[0].get("tier", 1)) >= 3:
+			shake_board(board)
+
+	if jackpot <= 0:
+		if coins > 0:
+			var burst := clampi(5 + shown * 4 + golden * 3 + scatter * 4, 5, 26)
+			_coin_burst(center, burst, coins)
+			_float_text("+%s" % UI.format_number(coins), UI.GOLD_LIGHT, center + Vector2(0, 48.0), 34)
+		elif golden > 0 or scatter > 0:
+			_coin_burst(center, 8 + golden * 3 + scatter * 4, 0)
+
+
+func flash(color: Color, strength: float = 0.28, duration: float = 0.3) -> void:
+	if AppSettings.reduce_motion:
+		return
+	var rect := ColorRect.new()
+	var alpha := strength * (0.4 if AppSettings.reduce_flashing else 1.0)
+	rect.color = Color(color.r, color.g, color.b, 0.0)
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(rect)
+	var tween := rect.create_tween()
+	tween.tween_property(rect, "color:a", alpha, duration * 0.28)
+	tween.tween_property(rect, "color:a", 0.0, duration * 0.72)
+	tween.tween_callback(rect.queue_free)
+
+
+func set_fever(on: bool) -> void:
+	if on:
+		if _fever_rect != null and is_instance_valid(_fever_rect):
+			return
+		_fever_rect = ColorRect.new()
+		_fever_rect.color = Color(1.0, 0.42, 0.16, 0.0)
+		_fever_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_fever_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_fever_rect)
+		var target := 0.05 if AppSettings.reduce_motion or AppSettings.reduce_flashing else 0.11
+		var tween := _fever_rect.create_tween()
+		tween.tween_property(_fever_rect, "color:a", target, 0.3)
+		if not AppSettings.reduce_motion and not AppSettings.reduce_flashing:
+			_fever_tween = _fever_rect.create_tween().set_loops()
+			_fever_tween.tween_property(_fever_rect, "color:a", 0.06, 0.9).set_delay(0.3).set_trans(Tween.TRANS_SINE)
+			_fever_tween.tween_property(_fever_rect, "color:a", 0.14, 0.9).set_trans(Tween.TRANS_SINE)
+	elif _fever_rect != null and is_instance_valid(_fever_rect):
+		if _fever_tween != null and _fever_tween.is_valid():
+			_fever_tween.kill()
+		var rect := _fever_rect
+		_fever_rect = null
+		var tween := rect.create_tween()
+		tween.tween_property(rect, "color:a", 0.0, 0.35)
+		tween.tween_callback(rect.queue_free)
+
+
+func shake_board(board: Control) -> void:
+	if board == null or not is_instance_valid(board) or AppSettings.reduce_motion:
+		return
+	var base: Vector2 = board.get_meta("shake_base", board.position)
+	board.set_meta("shake_base", base)
+	var tween := board.create_tween()
+	var strength := 7.0
+	for i in range(5):
+		var offset := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * strength * (1.0 - float(i) * 0.16)
+		tween.tween_property(board, "position", base + offset, 0.035)
+	tween.tween_property(board, "position", base, 0.05)
+	tween.tween_callback(func() -> void:
+		if is_instance_valid(board) and board.has_meta("shake_base"):
+			board.remove_meta("shake_base")
+	)
+
+
+func clear_transient() -> void:
+	if _fever_tween != null and _fever_tween.is_valid():
+		_fever_tween.kill()
+	_fever_tween = null
+	_fever_rect = null
+	for child in get_children():
+		child.queue_free()
+
+
+func bonus_spin(amount: int, spins: int, global_center: Vector2, board: Control) -> void:
+	var center := get_global_transform().affine_inverse() * global_center
+	var label := "BONUS SPIN x%d" % spins if spins > 1 else "BONUS SPIN"
+	_banner(label, UI.GOLD_LIGHT, center + Vector2(0, -64), 3)
+	_banner("+%s" % UI.format_number(amount), UI.GOLD, center + Vector2(0, 16), 4)
+	flash(UI.GOLD_LIGHT, 0.34, 0.4)
+	if not AppSettings.reduce_motion:
+		_coin_shower(22)
+	shake_board(board)
+
+
+func _jackpot(amount: int, center: Vector2, board: Control) -> void:
+	flash(UI.GOLD_LIGHT, 0.5, 0.6)
+	_banner("JACKPOT!", UI.GOLD_LIGHT, center + Vector2(0, -70), 4)
+	_banner("+%s COINS" % UI.format_number(amount), UI.GOLD, center + Vector2(0, 4), 3)
+	_coin_shower(36)
+	shake_board(board)
+
+
+func _banner(text: String, color: Color, center: Vector2, tier: int) -> void:
+	if text.is_empty():
+		return
+	var variation := "MegaLabel" if tier >= 4 else ("JackpotLabel" if tier >= 3 else "H1Label")
+	var label := UI.label(text, variation, HORIZONTAL_ALIGNMENT_CENTER)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.72))
+	label.add_theme_constant_override("shadow_outline_size", 16)
+	label.add_theme_constant_override("shadow_offset_y", 5)
+	label.size = Vector2(size.x, 96.0)
+	label.position = Vector2(0, center.y - 48.0)
+	label.pivot_offset = label.size * 0.5
+	label.z_index = 10
+	add_child(label)
+	if AppSettings.reduce_motion:
+		label.modulate.a = 0.0
+		var still := label.create_tween()
+		still.tween_property(label, "modulate:a", 1.0, 0.12)
+		still.tween_interval(0.9)
+		still.tween_property(label, "modulate:a", 0.0, 0.3)
+		still.tween_callback(label.queue_free)
+		return
+	label.modulate.a = 0.0
+	label.scale = Vector2(0.55, 0.55)
+	var tween := label.create_tween()
+	tween.tween_property(label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(label, "modulate:a", 1.0, 0.12)
+	tween.tween_interval(0.5)
+	tween.tween_property(label, "position:y", label.position.y - 34.0, 0.45)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.45)
+	tween.tween_callback(label.queue_free)
+
+
+func _float_text(text: String, color: Color, center: Vector2, font_size: int) -> void:
+	var label := UI.label(text, "PopupLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	label.size = Vector2(size.x, 64.0)
+	label.position = Vector2(0, center.y - 32.0)
+	label.z_index = 11
+	add_child(label)
+	if AppSettings.reduce_motion:
+		var hold := label.create_tween()
+		hold.tween_interval(0.7)
+		hold.tween_callback(label.queue_free)
+		return
+	var tween := label.create_tween()
+	tween.tween_property(label, "position:y", label.position.y - 46.0, 0.7).set_trans(Tween.TRANS_SINE)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.7).set_delay(0.15)
+	tween.tween_callback(label.queue_free)
+
+
+func _coin_burst(center: Vector2, count: int, amount: int) -> void:
+	if AppSettings.reduce_motion:
+		if amount > 0:
+			_float_text("+%d" % amount, UI.GOLD_LIGHT, center + Vector2(0, 70), 30)
+		return
+	for i in range(count):
+		var coin := UI.icon("res://assets/ui/icon_coin.svg", 30)
+		coin.size = Vector2(30, 30)
+		coin.position = center - Vector2(15, 15)
+		coin.z_index = 12
+		add_child(coin)
+		var angle := randf_range(-PI * 0.95, -PI * 0.05)
+		var distance := randf_range(70.0, 190.0)
+		var target := center + Vector2(cos(angle), sin(angle)) * distance + Vector2(0, 70)
+		var tween := coin.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(coin, "position", target, randf_range(0.45, 0.75)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(coin, "rotation", randf_range(-TAU, TAU), 0.6)
+		tween.tween_property(coin, "scale", Vector2(0.4, 0.4), 0.2).set_delay(0.4)
+		tween.tween_property(coin, "modulate:a", 0.0, 0.2).set_delay(0.4)
+		tween.chain().tween_callback(coin.queue_free)
+
+
+func _coin_shower(count: int) -> void:
+	if AppSettings.reduce_motion:
+		return
+	for i in range(count):
+		var coin := UI.icon("res://assets/ui/icon_coin.svg", 34)
+		coin.size = Vector2(34, 34)
+		coin.position = Vector2(randf_range(0.0, size.x - 34.0), -40.0)
+		coin.z_index = 12
+		add_child(coin)
+		var tween := coin.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(coin, "position:y", size.y + 40.0, randf_range(1.1, 1.9)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_property(coin, "rotation", randf_range(-TAU * 2.0, TAU * 2.0), 1.6)
+		tween.tween_property(coin, "position:x", coin.position.x + randf_range(-60.0, 60.0), 1.6)
+		tween.chain().tween_callback(coin.queue_free)

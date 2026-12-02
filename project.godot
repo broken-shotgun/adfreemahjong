@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Ad Free Mahjong"
 config/description="A calm, ad-free mahjong solitaire game."
-config/version="0.2.1"
+config/version="0.2.2"
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.071, 0.165, 0.137, 1)

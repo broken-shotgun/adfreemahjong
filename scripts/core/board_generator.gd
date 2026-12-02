@@ -33,11 +33,59 @@ static func generate(layout: LayoutData, seed_value: int) -> Dictionary:
 		assignments[int(slot_pair[0])] = str(tile_pair["a"])
 		assignments[int(slot_pair[1])] = str(tile_pair["b"])
 
+	var bonus_rng := RandomNumberGenerator.new()
+	bonus_rng.seed = (seed_value ^ 0x5bd1e995) & 0x7fffffff
+	var bonus_tiles := assign_bonuses(layout, assignments, bonus_rng)
+
 	return {
 		"assignments": assignments,
+		"bonus_tiles": bonus_tiles,
 		"order": order,
 		"seed": seed_value,
 	}
+
+
+static func assign_bonuses(layout: LayoutData, assignments: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var slots := layout.slots.size()
+	var bonus: Dictionary = {}
+	if slots < 8:
+		return bonus
+
+	var order: Array = []
+	for i in range(slots):
+		order.append(i)
+	_shuffle(order, rng)
+
+	var scatter_target := mini(3, slots / 4)
+	var used_groups: Dictionary = {}
+	var placed := 0
+	for index in order:
+		if placed >= scatter_target:
+			break
+		var group := MatchRules.group_for(str(assignments.get(index, "")))
+		if used_groups.has(group):
+			continue
+		used_groups[group] = true
+		bonus[index] = "scatter"
+		placed += 1
+	if placed < scatter_target:
+		for index in order:
+			if placed >= scatter_target:
+				break
+			if bonus.has(index):
+				continue
+			bonus[index] = "scatter"
+			placed += 1
+
+	var gold_target := maxi(2, int(round(float(slots) * 0.08)))
+	var total_target := scatter_target + gold_target
+	for index in order:
+		if bonus.size() >= total_target:
+			break
+		if bonus.has(index):
+			continue
+		bonus[index] = "gold"
+	return bonus
 
 
 static func generate_for_level(layout: LayoutData, level_id: int) -> Dictionary:

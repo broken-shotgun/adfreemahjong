@@ -84,6 +84,9 @@ func _build_gameplay(content: VBoxContainer) -> void:
 	_toggle_row(section, "Reduce motion", "Turn off shakes, pops, and card animations.", AppSettings.reduce_motion, func(enabled: bool) -> void:
 		AppSettings.set_reduce_motion(enabled)
 	)
+	_toggle_row(section, "Reduce flashing", "Soften screen flashes and celebration bursts.", AppSettings.reduce_flashing, func(enabled: bool) -> void:
+		AppSettings.set_reduce_flashing(enabled)
+	)
 
 
 func _toggle_row(section: VBoxContainer, title: String, description: String, initial: bool, on_change: Callable) -> void:
@@ -134,6 +137,20 @@ func _build_data(content: VBoxContainer) -> void:
 	tutorial_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tutorial_button.pressed.connect(_show_tutorial)
 	tutorial_row.add_child(tutorial_button)
+
+	var codex_row := UI.hbox(18)
+	section.add_child(UI.divider(false, 1))
+	section.add_child(codex_row)
+	var codex_info := UI.vbox(0)
+	codex_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	codex_info.add_child(UI.label("Combo Codex", "BodyLabel"))
+	codex_info.add_child(UI.label("Review combos, jackpots, and achievements.", "TinyLabel"))
+	codex_row.add_child(codex_info)
+	var codex_button := UI.button("Open", "res://assets/ui/icon_combo.svg", "SecondaryButton", 70)
+	codex_button.custom_minimum_size.x = 190
+	codex_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	codex_button.pressed.connect(func() -> void: SceneRouter.goto_combo_codex())
+	codex_row.add_child(codex_button)
 
 
 func _build_about(content: VBoxContainer) -> void:
