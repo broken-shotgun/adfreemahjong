@@ -3,6 +3,8 @@ extends Control
 
 signal pressed(tile: MahjongTile)
 
+const MATCH_GLOW := Color(0.46, 0.95, 0.78)
+
 var tile: MahjongTile
 
 var _depth: Panel
@@ -15,12 +17,14 @@ var _bonus_badge: TextureRect
 var _selected := false
 var _free := true
 var _hint := false
+var _match_hint := false
 var _removed := false
 var _base_position := Vector2.ZERO
 var _theme_id := "ivory"
 
 var _anim: Tween
 var _hint_tween: Tween
+var _match_tween: Tween
 var _bonus_tween: Tween
 
 
@@ -122,8 +126,7 @@ func set_free(value: bool) -> void:
 
 func set_selected(value: bool) -> void:
 	_selected = value
-	if _glow != null:
-		_glow.visible = value or _hint
+	_refresh_glow()
 	if _shade != null:
 		_shade.visible = not _free and not _selected
 
@@ -132,18 +135,44 @@ func set_hint(value: bool) -> void:
 	_hint = value
 	if _hint_tween != null and _hint_tween.is_valid():
 		_hint_tween.kill()
+	if _glow != null:
+		_glow.modulate.a = 1.0
+	_refresh_glow()
+	if value and _glow != null and not AppSettings.reduce_motion:
+		_hint_tween = create_tween().set_loops()
+		_hint_tween.tween_property(_glow, "modulate:a", 0.25, 0.5)
+		_hint_tween.tween_property(_glow, "modulate:a", 1.0, 0.5)
+
+
+func set_match_hint(value: bool) -> void:
+	if _match_hint == value:
+		return
+	_match_hint = value
+	if _match_tween != null and _match_tween.is_valid():
+		_match_tween.kill()
+	if _glow != null:
+		_glow.modulate.a = 1.0
+	_refresh_glow()
+	if value and _glow != null and not AppSettings.reduce_motion:
+		_match_tween = create_tween().set_loops()
+		_match_tween.tween_property(_glow, "modulate:a", 0.3, 0.55)
+		_match_tween.tween_property(_glow, "modulate:a", 1.0, 0.55)
+
+
+func _refresh_glow() -> void:
 	if _glow == null:
 		return
-	if value:
-		_glow.visible = true
-		_glow.modulate.a = 1.0
-		if not AppSettings.reduce_motion:
-			_hint_tween = create_tween().set_loops()
-			_hint_tween.tween_property(_glow, "modulate:a", 0.25, 0.5)
-			_hint_tween.tween_property(_glow, "modulate:a", 1.0, 0.5)
-	else:
-		_glow.modulate.a = 1.0
-		_glow.visible = _selected
+	_glow.visible = _selected or _hint or _match_hint
+	if _glow.visible:
+		_update_glow_style()
+
+
+func _glow_color() -> Color:
+	if _selected or _hint:
+		return UI.GOLD_LIGHT
+	if _match_hint:
+		return MATCH_GLOW
+	return UI.GOLD_LIGHT
 
 
 func set_face(face_id: String, animate: bool = false) -> void:
@@ -173,6 +202,8 @@ func remove_animated(on_done: Callable = Callable()) -> void:
 			on_done.call()
 		return
 	_removed = true
+	if _match_hint:
+		set_match_hint(false)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _anim != null and _anim.is_valid():
 		_anim.kill()
@@ -227,10 +258,15 @@ func shake() -> void:
 func _update_visuals() -> void:
 	pivot_offset = size * 0.5
 	_update_depth()
-	if _glow != null and size.x > 1.0:
-		var radius := int(clampf(size.x * 0.14, 8.0, 22.0))
-		var border := maxi(3, int(size.x * 0.04))
-		_glow.add_theme_stylebox_override("panel", UI.style(UI.TRANSPARENT, radius, UI.GOLD_LIGHT, border))
+	_update_glow_style()
+
+
+func _update_glow_style() -> void:
+	if _glow == null or size.x <= 1.0:
+		return
+	var radius := int(clampf(size.x * 0.14, 8.0, 22.0))
+	var border := maxi(3, int(size.x * 0.04))
+	_glow.add_theme_stylebox_override("panel", UI.style(UI.TRANSPARENT, radius, _glow_color(), border))
 
 
 func _update_depth() -> void:

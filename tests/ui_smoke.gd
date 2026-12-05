@@ -22,6 +22,7 @@ func _ready() -> void:
 
 	await _test_store_tabs()
 	await _test_store_purchase()
+	await _test_fire_effects()
 	await _test_gameplay()
 	await _test_level_completion()
 	await _test_tutorial_overlay()
@@ -84,6 +85,10 @@ func _test_store_tabs() -> void:
 
 
 func _test_store_purchase() -> void:
+	SaveManager.data["coins"] = 0
+	SaveManager.data["unlocks"] = {"themes": ["ivory"], "backgrounds": ["warm"]}
+	SaveManager.data["equipped"] = {"theme": "ivory", "background": "warm"}
+	SaveManager.save_game()
 	vp = _make_viewport()
 	Economy.add_coins(6000)
 	var opening_coins := Economy.coins()
@@ -124,7 +129,105 @@ func _find_button(root: Node, text: String) -> Button:
 	return null
 
 
+func _test_fire_effects() -> void:
+	var motion_before := AppSettings.reduce_motion
+	var flashing_before := AppSettings.reduce_flashing
+	AppSettings.set_reduce_motion(false)
+	AppSettings.set_reduce_flashing(false)
+
+	vp = _make_viewport()
+	var host := Control.new()
+	host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vp.add_child(host)
+	var celebration := Celebration.new()
+	host.add_child(celebration)
+	await _settle()
+
+	celebration.celebrate({
+		"combos": ["big3_suit"],
+		"combo_points": 900,
+		"combo_coins": 45,
+		"scatter_count": 0,
+		"golden_count": 0,
+		"jackpot": 0,
+		"fever_started": false,
+	}, Vector2(540, 960), host)
+	await get_tree().process_frame
+	var combo_fire := _find_fires(celebration)
+	var small_power := 0.0
+	_check(combo_fire.size() > 0, "a combo bonus spawns fire")
+	if not combo_fire.is_empty():
+		small_power = combo_fire[0].intensity
+		_check(small_power > 0.3, "combo fire has visible intensity")
+
+	celebration.clear_transient()
+	await get_tree().process_frame
+	celebration.celebrate({
+		"combos": ["big3_suit"],
+		"combo_points": 2600,
+		"combo_coins": 120,
+		"scatter_count": 0,
+		"golden_count": 0,
+		"jackpot": 0,
+		"fever_started": false,
+	}, Vector2(540, 960), host)
+	await get_tree().process_frame
+	var big_fire := _find_fires(celebration)
+	if small_power > 0.0 and not big_fire.is_empty():
+		_check(big_fire[0].intensity > small_power, "bigger combos burn hotter")
+
+	celebration.clear_transient()
+	await get_tree().process_frame
+	celebration.celebrate({
+		"combos": ["scatter"],
+		"combo_points": 350,
+		"combo_coins": 18,
+		"scatter_count": 1,
+		"golden_count": 0,
+		"jackpot": 0,
+		"fever_started": false,
+	}, Vector2(540, 960), host)
+	await get_tree().process_frame
+	var lantern_fire := _find_fires(celebration)
+	var lantern_power := 0.0
+	_check(lantern_fire.size() > 0, "lighting one lantern starts a little flame")
+	if not lantern_fire.is_empty():
+		lantern_power = lantern_fire[0].intensity
+		_check(lantern_fire[0].palette == "lantern", "lantern flame uses the lantern palette")
+
+	celebration.clear_transient()
+	await get_tree().process_frame
+	celebration.celebrate({
+		"combos": ["scatter_bonus"],
+		"combo_points": 2200,
+		"combo_coins": 120,
+		"scatter_count": 3,
+		"golden_count": 0,
+		"jackpot": 0,
+		"fever_started": false,
+	}, Vector2(540, 960), host)
+	await get_tree().process_frame
+	var inferno_fire := _find_fires(celebration)
+	_check(inferno_fire.size() >= 5, "lighting every lantern spawns a raging inferno")
+	if lantern_power > 0.0 and not inferno_fire.is_empty():
+		_check(inferno_fire[0].intensity >= lantern_power, "the inferno burns hotter than a single lantern")
+
+	await _free_viewport()
+	AppSettings.set_reduce_motion(motion_before)
+	AppSettings.set_reduce_flashing(flashing_before)
+
+
+func _find_fires(root: Node) -> Array:
+	var fires: Array = []
+	for child in root.get_children():
+		if child is FireBurst:
+			fires.append(child)
+	return fires
+
+
 func _test_gameplay() -> void:
+	var easy_before := AppSettings.easy_mode
+	AppSettings.set_easy_mode(true)
 	vp = _make_viewport()
 	GameState.pending_level_id = 1
 	GameState.pending_resume = {}
@@ -136,6 +239,7 @@ func _test_gameplay() -> void:
 	_check(model != null, "game board generated")
 	if model == null:
 		await _free_viewport()
+		AppSettings.set_easy_mode(easy_before)
 		return
 
 	var pair := model.hint_pair()
@@ -144,9 +248,13 @@ func _test_gameplay() -> void:
 		var coins_before := Economy.coins()
 		game._on_tile_pressed(pair[0])
 		_check(game.selected_tile != null, "first tap selects a tile")
+		var expected_matches: Array = model.matching_tiles(pair[0])
+		_check(expected_matches.size() > 0, "selected tile has matching partners")
+		_check(game.board_view._match_ids.size() == expected_matches.size(), "easy mode glows matching tiles")
 		game._on_tile_pressed(pair[1])
 		await get_tree().process_frame
 		_check(game.selected_tile == null, "second tap clears the selection")
+		_check(game.board_view._match_ids.is_empty(), "matching clears the easy mode glow")
 		_check(game.score > 0, "matching adds score")
 		_check(Economy.coins() > coins_before, "matching awards J-coins")
 		_check(game.history.size() == 1, "matching records undo history")
@@ -158,12 +266,20 @@ func _test_gameplay() -> void:
 		_check(game.history.is_empty(), "undo removes history")
 		_check(Economy.coins() == coins_before, "undo returns J-coins")
 
+		AppSettings.set_easy_mode(false)
+		game._on_tile_pressed(pair[0])
+		_check(game.selected_tile != null, "easy mode off still selects tiles")
+		_check(game.board_view._match_ids.is_empty(), "easy mode off skips the match glow")
+		game._on_tile_pressed(pair[0])
+		AppSettings.set_easy_mode(true)
+
 	game._on_hint()
 	_check(game.board_view._hint_ids.size() == 2, "hint highlights a pair")
 	game._on_shuffle()
 	_check(game.history.is_empty(), "shuffle keeps history intact")
 	game._on_tile_pressed(model.get_tile(0) if model.get_tile(0) != null else pair[0])
 	await _free_viewport()
+	AppSettings.set_easy_mode(easy_before)
 
 
 func _test_level_completion() -> void:

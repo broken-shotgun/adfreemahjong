@@ -7,6 +7,7 @@ var sfx_volume: float = 0.8
 var vibration: bool = true
 var reduce_motion: bool = false
 var reduce_flashing: bool = false
+var easy_mode: bool = true
 
 
 func _ready() -> void:
@@ -19,6 +20,7 @@ func reload() -> void:
 	vibration = bool(SaveManager.get_setting("vibration", true))
 	reduce_motion = bool(SaveManager.get_setting("reduce_motion", false))
 	reduce_flashing = bool(SaveManager.get_setting("reduce_flashing", false))
+	easy_mode = bool(SaveManager.get_setting("easy_mode", true))
 	changed.emit()
 
 
@@ -49,4 +51,10 @@ func set_reduce_motion(enabled: bool) -> void:
 func set_reduce_flashing(enabled: bool) -> void:
 	reduce_flashing = enabled
 	SaveManager.set_setting("reduce_flashing", reduce_flashing)
+	changed.emit()
+
+
+func set_easy_mode(enabled: bool) -> void:
+	easy_mode = enabled
+	SaveManager.set_setting("easy_mode", easy_mode)
 	changed.emit()

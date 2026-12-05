@@ -11,6 +11,7 @@ var views: Dictionary = {}
 var marquee: MarqueeLights
 var _tile_size := Vector2(80, 106)
 var _hint_ids: Array = []
+var _match_ids: Array = []
 
 
 func _ready() -> void:
@@ -23,6 +24,7 @@ func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
 	layout = layout_
 	theme_id = theme_id_
 	_hint_ids.clear()
+	_match_ids.clear()
 	for child in get_children():
 		child.queue_free()
 	views.clear()
@@ -50,6 +52,8 @@ func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
 
 
 func select_tile(tile: MahjongTile) -> void:
+	if tile == null:
+		clear_matches()
 	var selected_id := -1
 	if tile != null:
 		selected_id = tile.slot_id
@@ -73,6 +77,7 @@ func update_free_state() -> void:
 
 
 func remove_pair(a: MahjongTile, b: MahjongTile) -> void:
+	clear_matches()
 	_remove_one(a)
 	_remove_one(b)
 
@@ -108,6 +113,23 @@ func clear_hint() -> void:
 		if view != null:
 			view.set_hint(false)
 	_hint_ids.clear()
+
+
+func show_matches(tiles: Array) -> void:
+	clear_matches()
+	for tile in tiles:
+		var view: TileView = views.get(tile.slot_id)
+		if view != null:
+			view.set_match_hint(true)
+			_match_ids.append(tile.slot_id)
+
+
+func clear_matches() -> void:
+	for slot_id in _match_ids:
+		var view: TileView = views.get(slot_id)
+		if view != null:
+			view.set_match_hint(false)
+	_match_ids.clear()
 
 
 func shake(tile: MahjongTile) -> void:

@@ -354,6 +354,7 @@ func _on_tile_pressed(tile: MahjongTile) -> void:
 		selected_tile = tile
 		board_view.clear_hint()
 		board_view.select_tile(tile)
+		_show_matches_for(tile)
 		AudioManager.play_sfx("select")
 		return
 
@@ -370,6 +371,14 @@ func _on_tile_pressed(tile: MahjongTile) -> void:
 		board_view.shake(tile)
 		selected_tile = tile
 		board_view.select_tile(tile)
+		_show_matches_for(tile)
+
+
+func _show_matches_for(tile: MahjongTile) -> void:
+	if AppSettings.easy_mode and model != null:
+		board_view.show_matches(model.matching_tiles(tile))
+	else:
+		board_view.clear_matches()
 
 
 func _do_match(a: MahjongTile, b: MahjongTile) -> void:

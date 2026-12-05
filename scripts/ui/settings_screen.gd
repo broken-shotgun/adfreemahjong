@@ -2,6 +2,10 @@ extends Control
 
 var coin_label: Label
 var _background: TextureRect
+var _music_slider: HSlider
+var _music_value: Label
+var _sfx_slider: HSlider
+var _sfx_value: Label
 
 
 func _ready() -> void:
@@ -39,12 +43,20 @@ func _build_audio(content: VBoxContainer) -> void:
 	var sfx := _slider_row(section, "Sound effects", AppSettings.sfx_volume, func(value: float) -> void:
 		AppSettings.set_sfx_volume(value)
 	)
-	AppSettings.changed.connect(func() -> void:
-		music["slider"].set_value_no_signal(AppSettings.music_volume * 100.0)
-		music["value"].text = "%d%%" % int(round(AppSettings.music_volume * 100.0))
-		sfx["slider"].set_value_no_signal(AppSettings.sfx_volume * 100.0)
-		sfx["value"].text = "%d%%" % int(round(AppSettings.sfx_volume * 100.0))
-	)
+	_music_slider = music["slider"]
+	_music_value = music["value"]
+	_sfx_slider = sfx["slider"]
+	_sfx_value = sfx["value"]
+	AppSettings.changed.connect(_sync_audio)
+
+
+func _sync_audio() -> void:
+	if _music_slider == null or _sfx_slider == null:
+		return
+	_music_slider.set_value_no_signal(AppSettings.music_volume * 100.0)
+	_music_value.text = "%d%%" % int(round(AppSettings.music_volume * 100.0))
+	_sfx_slider.set_value_no_signal(AppSettings.sfx_volume * 100.0)
+	_sfx_value.text = "%d%%" % int(round(AppSettings.sfx_volume * 100.0))
 
 
 func _slider_row(section: VBoxContainer, title: String, initial: float, on_change: Callable) -> Dictionary:
@@ -80,6 +92,9 @@ func _build_gameplay(content: VBoxContainer) -> void:
 	var section := _section(content, "Gameplay")
 	_toggle_row(section, "Vibration", "Gentle feedback when tiles match.", AppSettings.vibration, func(enabled: bool) -> void:
 		AppSettings.set_vibration(enabled)
+	)
+	_toggle_row(section, "Easy mode", "Glow matching tiles when you select a tile.", AppSettings.easy_mode, func(enabled: bool) -> void:
+		AppSettings.set_easy_mode(enabled)
 	)
 	_toggle_row(section, "Reduce motion", "Turn off shakes, pops, and card animations.", AppSettings.reduce_motion, func(enabled: bool) -> void:
 		AppSettings.set_reduce_motion(enabled)

@@ -50,6 +50,23 @@ func celebrate(result: Dictionary, global_center: Vector2, board: Control) -> vo
 	if golden > 0 or scatter > 0:
 		flash_color = UI.GOLD_LIGHT
 
+	var bonus_points := int(result.get("combo_points", 0))
+	var top_id := str(defs[0].get("id", "")) if not defs.is_empty() else ""
+	var top_tier := int(defs[0].get("tier", 1)) if not defs.is_empty() else 0
+	var scatter_bonus := "scatter_bonus" in ids
+	var power := clampf(0.28 + float(bonus_points) / 2100.0 + float(top_tier) * 0.1 + float(jackpot) / 5000.0, 0.3, 1.6)
+	if jackpot > 0:
+		_inferno(power + 0.3, "inferno")
+	elif scatter_bonus:
+		_inferno(maxf(1.1, power + 0.2), "inferno")
+		if not fever_started:
+			shake_board(board)
+	elif scatter > 0:
+		var lantern_power := maxf(0.45, power)
+		_spawn_fire(center, lantern_power, "lantern", Vector2(120, 170) * (0.65 + lantern_power * 0.85), 1.1 + lantern_power * 0.5)
+	elif not defs.is_empty():
+		_spawn_fire(center, power, _palette_for(top_id), Vector2(120, 170) * (0.65 + power * 0.85), 0.9 + power * 0.6)
+
 	if jackpot > 0:
 		_jackpot(jackpot, center, board)
 	elif fever_started:
@@ -146,6 +163,47 @@ func bonus_spin(amount: int, spins: int, global_center: Vector2, board: Control)
 	if not AppSettings.reduce_motion:
 		_coin_shower(22)
 	shake_board(board)
+
+
+func _spawn_fire(center: Vector2, power: float, palette: String, fire_size: Vector2, duration: float, clock: float = -1.0) -> void:
+	if fire_size.x < 8.0 or fire_size.y < 8.0:
+		return
+	fire_size.x = minf(fire_size.x, maxf(160.0, size.x * 0.7))
+	fire_size.y = minf(fire_size.y, maxf(200.0, size.y * 0.7))
+	var offset := randf() * 10.0 if clock < 0.0 else clock
+	var burst := FireBurst.new().configure(palette, power, duration, offset, randf() > 0.5)
+	add_child(burst)
+	burst.play(center, fire_size)
+
+
+func _inferno(power: float, palette: String) -> void:
+	var area := size
+	if area.x < 32.0 or area.y < 32.0:
+		area = Vector2(1080, 1920)
+	var count := 7
+	for i in range(count):
+		var px := area.x * (float(i) + 0.5) / float(count) + randf_range(-36.0, 36.0)
+		var fire_size := Vector2(area.x / float(count) * 1.65, area.y * randf_range(0.48, 0.72))
+		var center := Vector2(px, area.y * 0.78)
+		var flame_power := clampf(power + randf_range(-0.15, 0.15), 1.0, 1.6)
+		_spawn_fire(center, flame_power, palette, fire_size, 1.8 + power * 0.4, randf() * 12.0)
+
+
+func _palette_for(combo_id: String) -> String:
+	match combo_id:
+		"big3_rainbow", "rainbow_suits":
+			return "rainbow"
+		"wind_sweep":
+			return "wind"
+		"dragon_rally":
+			return "dragon"
+		"flower_power", "season_cycle", "clean_finish":
+			return "jade"
+		"golden_pair", "big3_suit", "quad", "suit_streak", "jackpot":
+			return "gold"
+		"scatter", "scatter_bonus":
+			return "lantern"
+	return "default"
 
 
 func _jackpot(amount: int, center: Vector2, board: Control) -> void:

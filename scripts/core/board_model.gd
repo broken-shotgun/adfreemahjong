@@ -67,6 +67,16 @@ func free_tiles() -> Array:
 	return result
 
 
+func matching_tiles(tile: MahjongTile) -> Array:
+	var result: Array = []
+	if tile == null or not is_free(tile):
+		return result
+	for other in tiles:
+		if other.slot_id != tile.slot_id and can_match(tile, other):
+			result.append(other)
+	return result
+
+
 func available_pairs() -> Array:
 	var free_by_group: Dictionary = {}
 	for tile in tiles:

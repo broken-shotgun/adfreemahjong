@@ -37,6 +37,7 @@ func default_data() -> Dictionary:
 			"vibration": true,
 			"reduce_motion": false,
 			"reduce_flashing": false,
+			"easy_mode": true,
 		},
 		"stats": {
 			"matches": 0,

@@ -15,6 +15,7 @@ func _run() -> void:
 	_test_layout_geometry()
 	_test_generation_and_solution()
 	_test_bonus_tiles()
+	_test_matching_tiles()
 	_test_shuffle()
 	_test_balance()
 	_test_combo_defs()
@@ -240,6 +241,26 @@ func _test_bonus_tiles() -> void:
 		if not tile.bonus.is_empty():
 			legacy_bonus += 1
 	_check_eq(legacy_bonus, bonus.size(), "legacy saves keep generated bonus tiles")
+
+
+func _test_matching_tiles() -> void:
+	LevelCatalog.ensure_loaded()
+	var layout := LevelCatalog.layout_for_level(1)
+	var generated := BoardGenerator.generate_for_level(layout, 1)
+	var model := BoardModel.new()
+	_check(model.setup(layout, generated["assignments"], generated.get("bonus_tiles", {})), "matching test board builds")
+	_check(model.matching_tiles(null).is_empty(), "matching tiles handles an empty selection")
+
+	var tested := 0
+	for tile in model.free_tiles():
+		var matches: Array = model.matching_tiles(tile)
+		for other in matches:
+			_check(other.slot_id != tile.slot_id, "matching tiles never includes itself")
+			_check(model.is_free(other), "matching tiles are free")
+			_check(model.can_match(tile, other), "matching tiles are legal matches")
+		if not matches.is_empty():
+			tested += 1
+	_check(tested > 0, "free tiles expose their matching partners")
 
 
 func _test_shuffle() -> void:
