@@ -136,30 +136,40 @@ def circle_face(rank: int) -> str:
     return svg(160, 160, "".join(parts), 80, 80)
 
 
-def bamboo_stick(x: float, y: float, w: float, h: float) -> str:
-    nodes = ""
-    for offset in (-h * 0.28, 0.0, h * 0.28):
-        nodes += f'<line x1="{x - w * 0.55:.2f}" y1="{y + offset:.2f}" x2="{x + w * 0.55:.2f}" y2="{y + offset:.2f}" stroke="{GOLD}" stroke-width="1.8" stroke-linecap="round"/>'
-    return (
-        f'<rect x="{x - w / 2:.2f}" y="{y - h / 2:.2f}" width="{w}" height="{h}" rx="{w / 2:.2f}" fill="{GREEN}"/>'
-        + nodes
-        + f'<line x1="{x - w * 0.22:.2f}" y1="{y - h / 2 + 3:.2f}" x2="{x - w * 0.22:.2f}" y2="{y + h / 2 - 3:.2f}" stroke="#8fd0a8" stroke-width="1.2" opacity="0.8" stroke-linecap="round"/>'
-    )
+def bamboo_stick(x: float, y: float, w: float, h: float, leaf: bool = False) -> str:
+    rx = w / 2.0
+    o = 1.2
+    parts = [
+        f'<rect x="{x - w / 2 - o:.2f}" y="{y - h / 2 - o:.2f}" width="{w + o * 2:.2f}" height="{h + o * 2:.2f}" rx="{rx + o:.2f}" fill="#1f5a42"/>',
+        f'<rect x="{x - w / 2:.2f}" y="{y - h / 2:.2f}" width="{w}" height="{h}" rx="{rx:.2f}" fill="{GREEN}"/>',
+    ]
+    if h >= 40:
+        for off in (-h * 0.22, h * 0.22):
+            bh = max(2.6, h * 0.075)
+            parts.append(f'<rect x="{x - w * 0.46:.2f}" y="{y + off - bh / 2:.2f}" width="{w * 0.92:.2f}" height="{bh:.2f}" rx="{bh / 2:.2f}" fill="#dcefd8" opacity="0.95"/>')
+    else:
+        bh = max(2.4, h * 0.09)
+        parts.append(f'<rect x="{x - w * 0.46:.2f}" y="{y - bh / 2:.2f}" width="{w * 0.92:.2f}" height="{bh:.2f}" rx="{bh / 2:.2f}" fill="#dcefd8" opacity="0.95"/>')
+    parts.append(f'<line x1="{x - w * 0.18:.2f}" y1="{y - h / 2 + rx + 1:.2f}" x2="{x - w * 0.18:.2f}" y2="{y + h / 2 - rx - 1:.2f}" stroke="#9dd3b2" stroke-width="{max(1.0, w * 0.12):.2f}" opacity="0.55" stroke-linecap="round"/>')
+    if leaf:
+        parts.append(f'<path d="M {x + w * 0.1:.2f} {y - h * 0.18:.2f} C {x + w * 1.1:.2f} {y - h * 0.45:.2f} {x + w * 1.7:.2f} {y - h * 0.15:.2f} {x + w * 0.25:.2f} {y + h * 0.05:.2f} Z" fill="#4fa06f" stroke="#1f5a42" stroke-width="1.2"/>')
+        parts.append(f'<path d="M {x - w * 0.1:.2f} {y + h * 0.18:.2f} C {x - w * 1.1:.2f} {y + h * 0.45:.2f} {x - w * 1.7:.2f} {y + h * 0.15:.2f} {x - w * 0.25:.2f} {y - h * 0.05:.2f} Z" fill="#4fa06f" stroke="#1f5a42" stroke-width="1.2"/>')
+    return "".join(parts)
 
 
 def bamboo_face(rank: int) -> str:
     patterns = {
-        1: [(40, 40, 15, 54)],
-        2: [(28, 40, 11, 42), (52, 40, 11, 42)],
-        3: [(24, 24, 10, 34), (56, 24, 10, 34), (40, 56, 10, 34)],
-        4: [(24, 24, 10, 32), (56, 24, 10, 32), (24, 56, 10, 32), (56, 56, 10, 32)],
-        5: [(24, 20, 9, 28), (56, 20, 9, 28), (40, 40, 9, 28), (24, 60, 9, 28), (56, 60, 9, 28)],
-        6: [(24, 17, 8, 26), (56, 17, 8, 26), (24, 40, 8, 26), (56, 40, 8, 26), (24, 63, 8, 26), (56, 63, 8, 26)],
-        7: [(24, 16, 8, 24), (56, 16, 8, 24), (24, 36, 8, 24), (56, 36, 8, 24), (40, 48, 8, 24), (24, 60, 8, 24), (56, 60, 8, 24)],
-        8: [(24, 15, 7, 22), (56, 15, 7, 22), (24, 33, 7, 22), (56, 33, 7, 22), (24, 51, 7, 22), (56, 51, 7, 22), (24, 69, 7, 22), (56, 69, 7, 22)],
-        9: [(22, 17, 7, 22), (40, 17, 7, 22), (58, 17, 7, 22), (22, 40, 7, 22), (40, 40, 7, 22), (58, 40, 7, 22), (22, 63, 7, 22), (40, 63, 7, 22), (58, 63, 7, 22)],
+        1: [(40, 40, 18, 56, True)],
+        2: [(28, 40, 13, 44, False), (52, 40, 13, 44, False)],
+        3: [(24, 24, 12, 36, False), (56, 24, 12, 36, False), (40, 57, 12, 36, False)],
+        4: [(40, 20, 11, 30, False), (24, 40, 11, 30, False), (56, 40, 11, 30, False), (40, 60, 11, 30, False)],
+        5: [(24, 20, 10, 30, False), (56, 20, 10, 30, False), (40, 40, 10, 30, False), (24, 62, 10, 30, False), (56, 62, 10, 30, False)],
+        6: [(40, 16, 10, 22, False), (58, 28, 10, 22, False), (58, 52, 10, 22, False), (40, 64, 10, 22, False), (22, 52, 10, 22, False), (22, 28, 10, 22, False)],
+        7: [(26, 14, 9, 22, False), (54, 14, 9, 22, False), (26, 36, 9, 22, False), (54, 36, 9, 22, False), (40, 50, 9, 22, False), (26, 66, 9, 22, False), (54, 66, 9, 22, False)],
+        8: [(40.0, 20.0, 9, 20, False), (54.85, 26.15, 9, 20, False), (61.0, 41.0, 9, 20, False), (54.85, 55.85, 9, 20, False), (40.0, 62.0, 9, 20, False), (25.15, 55.85, 9, 20, False), (19.0, 41.0, 9, 20, False), (25.15, 26.15, 9, 20, False)],
+        9: [(22, 16, 9, 22, False), (40, 16, 9, 22, False), (58, 16, 9, 22, False), (22, 41, 9, 22, False), (40, 41, 9, 22, False), (58, 41, 9, 22, False), (22, 66, 9, 22, False), (40, 66, 9, 22, False), (58, 66, 9, 22, False)],
     }
-    parts = [bamboo_stick(x, y, w, h) for x, y, w, h in patterns[rank]]
+    parts = [bamboo_stick(x, y, w, h, leaf) for x, y, w, h, leaf in patterns[rank]]
     return svg(160, 160, "".join(parts), 80, 80)
 
 
