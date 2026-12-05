@@ -9,6 +9,7 @@ var theme_id := "ivory"
 
 var views: Dictionary = {}
 var marquee: MarqueeLights
+var black_hole: BlackHole
 var _tile_size := Vector2(80, 106)
 var _hint_ids: Array = []
 var _match_ids: Array = []
@@ -29,6 +30,7 @@ func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
 		child.queue_free()
 	views.clear()
 	marquee = null
+	black_hole = null
 	if model == null or layout == null:
 		return
 
@@ -49,6 +51,15 @@ func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
 	_layout_tiles()
 	update_free_state()
 	call_deferred("_layout_tiles")
+
+
+func open_black_hole(power: float, tint: Color) -> void:
+	if black_hole == null or not is_instance_valid(black_hole):
+		black_hole = BlackHole.new()
+		add_child(black_hole)
+		move_child(black_hole, 0)
+		black_hole.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	black_hole.open(power, tint)
 
 
 func select_tile(tile: MahjongTile) -> void:

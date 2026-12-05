@@ -296,8 +296,12 @@ func _test_balance() -> void:
 	var hours := float(StoreCatalog.max_price()) / Balance.TARGET_COINS_PER_HOUR
 	_check(hours <= Balance.MAX_UNLOCK_HOURS, "most expensive unlock is under two hours (%.2f h)" % hours)
 	_check_eq(Balance.combo_multiplier(1), 1.0, "first combo is 1x")
-	_check(Balance.combo_multiplier(10) <= 5.0, "combo multiplier is capped")
 	_check(Balance.combo_multiplier(10) > Balance.combo_multiplier(7), "combo ladder keeps climbing")
+	_check(Balance.combo_multiplier(72) > Balance.combo_multiplier(50), "combo multiplier keeps climbing past ten")
+	_check(Balance.combo_multiplier(1000) > Balance.combo_multiplier(72), "combo multiplier has no hard cap")
+	_check_eq(Balance.combo_reward_scale(1), 1.0, "named combos start at full reward")
+	_check(Balance.combo_reward_scale(72) > Balance.combo_reward_scale(10), "named combos grow with long chains")
+	_check(Balance.points_for_match(72) > Balance.points_for_match(10), "long chains are worth far more points")
 	_check(Balance.coins_for_points(100) >= 1, "matches always award at least one coin")
 	_check(Balance.jackpot_contribution(100) >= 1, "jackpot grows from every match")
 
@@ -321,6 +325,12 @@ func _test_combo_tracker() -> void:
 	suit_tracker.record_match({"face_id": "char_2", "group_id": "char_2"}, 400)
 	var suit_result := suit_tracker.record_match({"face_id": "char_3", "group_id": "char_3"}, 800)
 	_check("big3_suit" in suit_result["combos"], "three same-suit matches trigger BIG 3 monochrome")
+
+	var late_tracker := ComboTracker.new()
+	var late_result: Dictionary = {}
+	for i in range(12):
+		late_result = late_tracker.record_match({"face_id": "char_%d" % (i % 9 + 1), "group_id": "char_%d" % (i % 9 + 1)}, i * 200)
+	_check(int(late_result.get("combo_points", 0)) > int(suit_result.get("combo_points", 0)), "named combo rewards scale with the chain")
 
 	var rainbow_tracker := ComboTracker.new()
 	rainbow_tracker.record_match({"face_id": "char_1", "group_id": "char_1"}, 0)

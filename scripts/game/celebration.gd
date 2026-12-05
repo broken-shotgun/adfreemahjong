@@ -51,10 +51,18 @@ func celebrate(result: Dictionary, global_center: Vector2, board: Control) -> vo
 		flash_color = UI.GOLD_LIGHT
 
 	var bonus_points := int(result.get("combo_points", 0))
+	var chain := int(result.get("chain", 0))
 	var top_id := str(defs[0].get("id", "")) if not defs.is_empty() else ""
 	var top_tier := int(defs[0].get("tier", 1)) if not defs.is_empty() else 0
 	var scatter_bonus := "scatter_bonus" in ids
 	var power := clampf(0.28 + float(bonus_points) / 2100.0 + float(top_tier) * 0.1 + float(jackpot) / 5000.0, 0.3, 1.6)
+	var really_big := jackpot > 0 or scatter_bonus or top_tier >= 4 or chain >= 10 or bonus_points >= 2600
+	_spawn_runes(defs, center, power)
+	if really_big:
+		var tint := ComboDefs.color(top_id) if not top_id.is_empty() else UI.GOLD_LIGHT
+		if tint == Color.WHITE:
+			tint = ComboDefs.tier_color(top_tier)
+		_open_black_hole(board, power, tint)
 	if jackpot > 0:
 		_inferno(power + 0.3, "inferno")
 	elif scatter_bonus:
@@ -63,9 +71,14 @@ func celebrate(result: Dictionary, global_center: Vector2, board: Control) -> vo
 			shake_board(board)
 	elif scatter > 0:
 		var lantern_power := maxf(0.45, power)
-		_spawn_fire(center, lantern_power, "lantern", Vector2(120, 170) * (0.65 + lantern_power * 0.85), 1.1 + lantern_power * 0.5)
+		_spawn_border_fire(lantern_power, "lantern", 1.1 + lantern_power * 0.5, 0 if center.x < _area_size().x * 0.5 else 1, center.y)
 	elif not defs.is_empty():
-		_spawn_fire(center, power, _palette_for(top_id), Vector2(120, 170) * (0.65 + power * 0.85), 0.9 + power * 0.6)
+		var palette := _palette_for(top_id)
+		var duration := 0.9 + power * 0.6
+		_spawn_border_fire(power, palette, duration, 0, center.y)
+		_spawn_border_fire(power, palette, duration, 1, center.y)
+		if top_tier >= 4:
+			_spawn_border_fire(power, palette, duration, 2, center.x)
 
 	if jackpot > 0:
 		_jackpot(jackpot, center, board)
@@ -176,17 +189,70 @@ func _spawn_fire(center: Vector2, power: float, palette: String, fire_size: Vect
 	burst.play(center, fire_size)
 
 
-func _inferno(power: float, palette: String) -> void:
+func _area_size() -> Vector2:
 	var area := size
 	if area.x < 32.0 or area.y < 32.0:
 		area = Vector2(1080, 1920)
-	var count := 7
+	return area
+
+
+func _spawn_border_fire(power: float, palette: String, duration: float, side: int, hint: float) -> void:
+	var area := _area_size()
+	var fire_size := Vector2(140.0, 230.0) * (0.72 + power * 0.72)
+	var center := Vector2.ZERO
+	if side == 0:
+		center = Vector2(fire_size.x * 0.04, clampf(hint, area.y * 0.12, area.y * 0.88))
+	elif side == 1:
+		center = Vector2(area.x - fire_size.x * 0.04, clampf(hint, area.y * 0.12, area.y * 0.88))
+	else:
+		center = Vector2(clampf(hint, area.x * 0.14, area.x * 0.86), area.y - fire_size.y * 0.06)
+	_spawn_fire(center, power, palette, fire_size, duration, randf() * 12.0)
+
+
+func _spawn_runes(defs: Array, center: Vector2, power: float) -> void:
+	if defs.is_empty():
+		return
+	var area := _area_size()
+	var count := mini(4, defs.size())
 	for i in range(count):
-		var px := area.x * (float(i) + 0.5) / float(count) + randf_range(-36.0, 36.0)
-		var fire_size := Vector2(area.x / float(count) * 1.65, area.y * randf_range(0.48, 0.72))
-		var center := Vector2(px, area.y * 0.78)
-		var flame_power := clampf(power + randf_range(-0.15, 0.15), 1.0, 1.6)
-		_spawn_fire(center, flame_power, palette, fire_size, 1.8 + power * 0.4, randf() * 12.0)
+		var def: Dictionary = defs[i]
+		var id := str(def.get("id", ""))
+		var tier := int(def.get("tier", 1))
+		var ring_size := (380.0 - float(i) * 54.0) * clampf(0.85 + power * 0.2, 0.9, 1.25)
+		ring_size = minf(ring_size, minf(area.x, area.y) * 0.62)
+		var half := ring_size * 0.5
+		var pos := center
+		if area.x > ring_size + 12.0:
+			pos.x = clampf(pos.x, half + 6.0, area.x - half - 6.0)
+		else:
+			pos.x = area.x * 0.5
+		if area.y > ring_size + 12.0:
+			pos.y = clampf(pos.y, half + 6.0, area.y - half - 6.0)
+		else:
+			pos.y = area.y * 0.5
+		var rune := MagicCircle.new().configure(id, tier, power, 0.82 + power * 0.22, float(i) * 13.0)
+		add_child(rune)
+		rune.play(pos, ring_size)
+
+
+func _open_black_hole(board: Control, power: float, tint: Color) -> void:
+	if board == null or not is_instance_valid(board) or not board.has_method("open_black_hole"):
+		return
+	board.open_black_hole(power, tint)
+
+
+func _inferno(power: float, palette: String) -> void:
+	var area := _area_size()
+	var duration := 1.8 + power * 0.4
+	for i in range(3):
+		var y := area.y * (0.18 + float(i) * 0.31)
+		var flame_power := clampf(power + randf_range(-0.12, 0.12), 1.0, 1.7)
+		_spawn_border_fire(flame_power, palette, duration, 0, y)
+		_spawn_border_fire(flame_power, palette, duration, 1, y + randf_range(-40.0, 40.0))
+	for i in range(4):
+		var x := area.x * (0.18 + float(i) * 0.213)
+		var flame_power := clampf(power + randf_range(-0.12, 0.12), 1.0, 1.7)
+		_spawn_border_fire(flame_power, palette, duration, 2, x + randf_range(-30.0, 30.0))
 
 
 func _palette_for(combo_id: String) -> String:

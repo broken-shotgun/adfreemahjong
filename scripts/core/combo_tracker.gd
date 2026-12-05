@@ -308,8 +308,13 @@ func _add(id: String, cooldown: int = 1) -> bool:
 	if def.is_empty():
 		return false
 	_event_combos.append(id)
-	_event_points += int(def.get("points", 0))
-	_event_coins += int(def.get("coins", 0))
+	var reward := Balance.combo_reward_scale(chain)
+	var points := int(def.get("points", 0))
+	var coins := int(def.get("coins", 0))
+	if points > 0:
+		_event_points += int(round(float(points) * reward))
+	if coins > 0:
+		_event_coins += maxi(1, int(round(float(coins) * reward)))
 	_event_charge += float(def.get("charge", 0.0))
 	level_combo_counts[id] = int(level_combo_counts.get(id, 0)) + 1
 	last_trigger_match[id] = match_count

@@ -8,6 +8,8 @@ const REPLAY_COIN_MULT := 0.5
 const REPLAY_COMPLETION_BONUS := 75
 const COMBO_WINDOW_MS := 3200
 const COMBO_MULTS := [1.0, 1.2, 1.5, 1.8, 2.2, 2.6, 3.0, 3.5, 4.0, 5.0]
+const COMBO_GROWTH_PER_CHAIN := 0.75
+const COMBO_REWARD_GROWTH := 0.06
 const MAX_UNLOCK_HOURS := 2.0
 const TARGET_COINS_PER_HOUR := 5000.0
 
@@ -28,8 +30,14 @@ const BONUS_SPIN_MAX := 3
 
 
 static func combo_multiplier(combo: int) -> float:
-	var index: int = clampi(combo - 1, 0, COMBO_MULTS.size() - 1)
-	return float(COMBO_MULTS[index])
+	var n := maxi(1, combo)
+	if n <= COMBO_MULTS.size():
+		return float(COMBO_MULTS[n - 1])
+	return float(COMBO_MULTS[COMBO_MULTS.size() - 1]) + float(n - COMBO_MULTS.size()) * COMBO_GROWTH_PER_CHAIN
+
+
+static func combo_reward_scale(combo: int) -> float:
+	return 1.0 + float(maxi(0, combo - 1)) * COMBO_REWARD_GROWTH
 
 
 static func points_for_match(combo: int) -> int:

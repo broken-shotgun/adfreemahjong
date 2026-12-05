@@ -144,11 +144,12 @@ func _test_fire_effects() -> void:
 	await _settle()
 
 	celebration.celebrate({
-		"combos": ["big3_suit"],
+		"combos": ["big3_suit", "golden_pair"],
 		"combo_points": 900,
 		"combo_coins": 45,
+		"chain": 3,
 		"scatter_count": 0,
-		"golden_count": 0,
+		"golden_count": 1,
 		"jackpot": 0,
 		"fever_started": false,
 	}, Vector2(540, 960), host)
@@ -156,6 +157,8 @@ func _test_fire_effects() -> void:
 	var combo_fire := _find_fires(celebration)
 	var small_power := 0.0
 	_check(combo_fire.size() > 0, "a combo bonus spawns fire")
+	_check(_fires_stay_on_border(celebration, celebration.size), "combo flames stay on the screen border")
+	_check(_find_runes(celebration).size() == 2, "each combo draws a magic rune")
 	if not combo_fire.is_empty():
 		small_power = combo_fire[0].intensity
 		_check(small_power > 0.3, "combo fire has visible intensity")
@@ -163,16 +166,19 @@ func _test_fire_effects() -> void:
 	celebration.clear_transient()
 	await get_tree().process_frame
 	celebration.celebrate({
-		"combos": ["big3_suit"],
+		"combos": ["big3_suit", "golden_pair"],
 		"combo_points": 2600,
 		"combo_coins": 120,
+		"chain": 12,
 		"scatter_count": 0,
-		"golden_count": 0,
+		"golden_count": 1,
 		"jackpot": 0,
 		"fever_started": false,
 	}, Vector2(540, 960), host)
 	await get_tree().process_frame
 	var big_fire := _find_fires(celebration)
+	_check(_fires_stay_on_border(celebration, celebration.size), "big combo flames stay on the border")
+	_check(_find_runes(celebration).size() == 2, "big combos keep their magic runes")
 	if small_power > 0.0 and not big_fire.is_empty():
 		_check(big_fire[0].intensity > small_power, "bigger combos burn hotter")
 
@@ -182,6 +188,7 @@ func _test_fire_effects() -> void:
 		"combos": ["scatter"],
 		"combo_points": 350,
 		"combo_coins": 18,
+		"chain": 4,
 		"scatter_count": 1,
 		"golden_count": 0,
 		"jackpot": 0,
@@ -191,6 +198,7 @@ func _test_fire_effects() -> void:
 	var lantern_fire := _find_fires(celebration)
 	var lantern_power := 0.0
 	_check(lantern_fire.size() > 0, "lighting one lantern starts a little flame")
+	_check(_fires_stay_on_border(celebration, celebration.size), "lantern flame stays on the border")
 	if not lantern_fire.is_empty():
 		lantern_power = lantern_fire[0].intensity
 		_check(lantern_fire[0].palette == "lantern", "lantern flame uses the lantern palette")
@@ -201,6 +209,7 @@ func _test_fire_effects() -> void:
 		"combos": ["scatter_bonus"],
 		"combo_points": 2200,
 		"combo_coins": 120,
+		"chain": 10,
 		"scatter_count": 3,
 		"golden_count": 0,
 		"jackpot": 0,
@@ -208,7 +217,8 @@ func _test_fire_effects() -> void:
 	}, Vector2(540, 960), host)
 	await get_tree().process_frame
 	var inferno_fire := _find_fires(celebration)
-	_check(inferno_fire.size() >= 5, "lighting every lantern spawns a raging inferno")
+	_check(inferno_fire.size() >= 9, "lighting every lantern spawns a border inferno")
+	_check(_fires_stay_on_border(celebration, celebration.size), "the inferno wraps the screen border")
 	if lantern_power > 0.0 and not inferno_fire.is_empty():
 		_check(inferno_fire[0].intensity >= lantern_power, "the inferno burns hotter than a single lantern")
 
@@ -223,6 +233,26 @@ func _find_fires(root: Node) -> Array:
 		if child is FireBurst:
 			fires.append(child)
 	return fires
+
+
+func _find_runes(root: Node) -> Array:
+	var runes: Array = []
+	for child in root.get_children():
+		if child is MagicCircle:
+			runes.append(child)
+	return runes
+
+
+func _fires_stay_on_border(root: Node, area: Vector2) -> bool:
+	var fires := _find_fires(root)
+	if fires.is_empty():
+		return false
+	for fire in fires:
+		var center: Vector2 = fire.position + fire.size * 0.5
+		var edge := minf(minf(absf(center.x), absf(center.y)), minf(absf(area.x - center.x), absf(area.y - center.y)))
+		if edge > 260.0:
+			return false
+	return true
 
 
 func _test_gameplay() -> void:
@@ -278,6 +308,24 @@ func _test_gameplay() -> void:
 	game._on_shuffle()
 	_check(game.history.is_empty(), "shuffle keeps history intact")
 	game._on_tile_pressed(model.get_tile(0) if model.get_tile(0) != null else pair[0])
+	var board_center: Vector2 = game.board_view.get_global_transform() * (game.board_view.size * 0.5)
+	game.celebration.celebrate({
+		"combos": ["jackpot"],
+		"combo_points": 2500,
+		"combo_coins": 500,
+		"chain": 12,
+		"scatter_count": 0,
+		"golden_count": 0,
+		"jackpot": 500,
+		"fever_started": false,
+	}, board_center, game.board_view)
+	await get_tree().process_frame
+	_check(game.board_view.black_hole != null and game.board_view.black_hole.active, "huge combos open a background black hole")
+	if game.board_view.black_hole != null:
+		_check(game.board_view.black_hole.get_index() == 0, "black hole renders below the board tiles")
+		_check(game.board_view.black_hole.mouse_filter == Control.MOUSE_FILTER_IGNORE, "black hole does not block board input")
+		game.board_view.black_hole.close()
+	game.celebration.clear_transient()
 	await _free_viewport()
 	AppSettings.set_easy_mode(easy_before)
 
