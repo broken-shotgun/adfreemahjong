@@ -3,6 +3,11 @@ extends Control
 
 signal tile_pressed(tile: MahjongTile)
 
+const FELT := Color("#0d3f2f")
+const FELT_SHADOW := Color("#0b0812")
+const RAIL := UI.GOLD
+const RAIL_INNER := Color("#2a0713")
+
 var model: BoardModel
 var layout: LayoutData
 var theme_id := "ivory"
@@ -17,7 +22,12 @@ var _match_ids: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	resized.connect(_layout_tiles)
+	resized.connect(_on_resized)
+
+
+func _on_resized() -> void:
+	_layout_tiles()
+	queue_redraw()
 
 
 func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
@@ -177,6 +187,32 @@ func _restore_one(tile: MahjongTile) -> void:
 
 func _on_view_pressed(tile: MahjongTile) -> void:
 	tile_pressed.emit(tile)
+
+
+func _draw() -> void:
+	if model == null or layout == null or size.x < 8.0 or size.y < 8.0:
+		return
+	var bounds := layout.bounds()
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return
+	var pad := minf(10.0, size.x * 0.015)
+	var board_size := Vector2(bounds.size.x * 0.5 * _tile_size.x, bounds.size.y * 0.5 * _tile_size.y)
+	var origin := (size - board_size) * 0.5
+	var rect := Rect2(origin - Vector2(pad * 2.2, pad * 2.2), board_size + Vector2(pad * 4.4, pad * 4.4))
+	var rail_radius := maxf(14.0, _tile_size.x * 0.16)
+	var rail := Rect2(rect.position - Vector2(4.0, 4.0), rect.size + Vector2(8.0, 8.0))
+	draw_rect(rail, Color(RAIL, 0.95), true, -1.0, true)
+	draw_rect(rail, Color(UI.GOLD_LIGHT, 0.95), false, 2.0, true)
+	draw_rect(rect, RAIL_INNER, true, -1.0, true)
+	var felt_top := FELT.lightened(0.08)
+	var felt_bottom := FELT_SHADOW.darkened(0.05)
+	var felt_rect := Rect2(rect.position + Vector2(6.0, 6.0), rect.size - Vector2(12.0, 12.0))
+	draw_rect(felt_rect, felt_bottom, true, -1.0, true)
+	draw_rect(Rect2(felt_rect.position, Vector2(felt_rect.size.x, felt_rect.size.y * 0.55)), Color(felt_top, 0.92), true, -1.0, true)
+	draw_rect(felt_rect, Color(RAIL, 0.65), false, 2.0, true)
+	draw_arc(felt_rect.position + felt_rect.size * 0.5, minf(felt_rect.size.x, felt_rect.size.y) * 0.22, 0.0, TAU, 48, Color(UI.GOLD_LIGHT, 0.08), 2.0, true)
+	var inset := Rect2(felt_rect.position + Vector2(10.0, 10.0), felt_rect.size - Vector2(20.0, 20.0))
+	draw_rect(inset, Color(UI.GOLD_LIGHT, 0.08), false, 1.0, true)
 
 
 func _layout_tiles() -> void:

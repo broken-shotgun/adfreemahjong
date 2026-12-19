@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the complete first-pass art set for Jade Mahjong.
+"""Generate the complete art set for Mahjong Jackpot Solitaire.
 
 All art is original vector work. Tile faces are composed from simple shapes so
 the set stays crisp at any resolution and needs no external font or license.
@@ -33,6 +33,17 @@ PINK = "#c95a72"
 PURPLE = "#7a5aa6"
 ORANGE = "#c9702f"
 SNOW = "#5b86b5"
+
+# Vegas vault palette used by the casino tile bases and backgrounds.
+ANTIQUE_GOLD = "#c69c3a"
+BRIGHT_GOLD = "#ffd75e"
+CHAMPAGNE = "#f4e3b2"
+EMERALD = "#0d5c43"
+RUBY = "#a30f27"
+SAPPHIRE = "#3d7bff"
+VIOLET = "#a855f7"
+HOT_PINK = "#ff61ad"
+NEAR_BLACK = "#0b0812"
 
 
 def svg(width: int, height: int, body: str, view_w: int | None = None, view_h: int | None = None) -> str:
@@ -92,22 +103,47 @@ def stroke_char(char: str, x: float, y: float, size: float, color: str, width: f
 # ---------------------------------------------------------------------------
 
 THEMES = {
-    "ivory": {"body": "#f7edd5", "face": "#fff9ea", "edge": "#1d6b58", "shadow": "#0b2a23", "gold": "#d7a94b"},
-    "jade": {"body": "#d7ebdd", "face": "#f2fbf5", "edge": "#2e7d62", "shadow": "#0b2a23", "gold": "#c8a45a"},
-    "slate": {"body": "#c9d3de", "face": "#f1f6fc", "edge": "#35556b", "shadow": "#0b1a22", "gold": "#b9c7d6"},
-    "porcelain": {"body": "#ecf3fa", "face": "#fbfdff", "edge": "#3d6fa8", "shadow": "#10233a", "gold": "#c9a45e"},
+    # Originals, retuned toward dark gold while keeping their preview identities.
+    "ivory": {"body": "#d8c49a", "face": "#fff8e8", "edge": "#0d5c43", "shadow": NEAR_BLACK, "gold": ANTIQUE_GOLD},
+    "jade": {"body": "#8fc4ab", "face": "#f4fbf3", "edge": EMERALD, "shadow": "#0b1f19", "gold": ANTIQUE_GOLD},
+    "slate": {"body": "#b6c4cf", "face": "#f4f8fd", "edge": "#35556b", "shadow": "#0b131d", "gold": "#cbb46f"},
+    "porcelain": {"body": "#dbe9f3", "face": "#fbfdff", "edge": "#3d6fa8", "shadow": "#0b1728", "gold": ANTIQUE_GOLD},
+    # Common
+    "bronze": {"body": "#a76d3a", "face": "#f6e9d2", "edge": "#5b351f", "shadow": NEAR_BLACK, "gold": ANTIQUE_GOLD},
+    "walnut": {"body": "#6b4328", "face": "#f2e6cf", "edge": "#332015", "shadow": NEAR_BLACK, "gold": ANTIQUE_GOLD},
+    "chalk": {"body": "#d8d2c2", "face": "#fffdf5", "edge": "#4a463c", "shadow": NEAR_BLACK, "gold": ANTIQUE_GOLD},
+    "steel": {"body": "#8796a6", "face": "#f3f7fb", "edge": "#354253", "shadow": NEAR_BLACK, "gold": ANTIQUE_GOLD},
+    # Uncommon
+    "emerald": {"body": EMERALD, "face": "#f2f8ee", "edge": "#063d2d", "shadow": NEAR_BLACK, "gold": ANTIQUE_GOLD},
+    "ruby": {"body": RUBY, "face": "#fbede8", "edge": "#5c0918", "shadow": NEAR_BLACK, "gold": ANTIQUE_GOLD},
+    "sapphire": {"body": SAPPHIRE, "face": "#eff5ff", "edge": "#1d3e9c", "shadow": NEAR_BLACK, "gold": ANTIQUE_GOLD},
+    # Rare
+    "diamond": {"body": "#c4d7e3", "face": "#f7fcff", "edge": "#55788f", "shadow": NEAR_BLACK, "gold": CHAMPAGNE},
+    "champagne": {"body": "#e3cfa0", "face": "#fff8df", "edge": "#8a6f35", "shadow": NEAR_BLACK, "gold": CHAMPAGNE},
+    "midnight": {"body": "#202044", "face": "#eef0ff", "edge": "#10102a", "shadow": NEAR_BLACK, "gold": BRIGHT_GOLD},
+    # Epic
+    "platinum": {"body": "#d8dade", "face": "#fbfcff", "edge": "#5c6068", "shadow": NEAR_BLACK, "gold": BRIGHT_GOLD},
+    "neon": {"body": "#40174f", "face": "#fff1fb", "edge": VIOLET, "shadow": NEAR_BLACK, "gold": HOT_PINK},
+    # Legendary
+    "royalflush": {"body": "#2b0a1f", "face": "#fff6d8", "edge": "#7d1e3c", "shadow": NEAR_BLACK, "gold": BRIGHT_GOLD},
 }
 
 
 def tile_base(theme: str) -> str:
     c = THEMES[theme]
     body = f"""
-    <rect x="7" y="11" width="108" height="147" rx="15" fill="{c['shadow']}" opacity="0.38"/>
+    <rect x="7" y="11" width="108" height="147" rx="15" fill="{c['shadow']}" opacity="0.52"/>
     <rect x="3" y="4" width="112" height="148" rx="16" fill="{c['edge']}"/>
     <rect x="7" y="0" width="108" height="144" rx="14" fill="{c['body']}"/>
+    <rect x="10" y="3" width="102" height="138" rx="12" fill="none" stroke="{c['gold']}" stroke-width="1.1" opacity="0.38"/>
     <rect x="13" y="7" width="96" height="128" rx="10" fill="{c['face']}"/>
-    <rect x="16" y="10" width="90" height="122" rx="8" fill="none" stroke="{c['gold']}" stroke-width="1.4" opacity="0.42"/>
+    <rect x="16" y="10" width="90" height="122" rx="8" fill="none" stroke="{c['gold']}" stroke-width="1.4" opacity="0.52"/>
     <path d="M 18 18 Q 18 12 26 12 L 94 12" fill="none" stroke="#ffffff" stroke-width="2.5" opacity="0.55" stroke-linecap="round"/>
+    <path d="M 102 130 Q 102 136 94 136 L 26 136" fill="none" stroke="{c['gold']}" stroke-width="1.6" opacity="0.3" stroke-linecap="round"/>
+    <circle cx="19" cy="19" r="1.7" fill="{c['gold']}" opacity="0.5"/>
+    <circle cx="101" cy="19" r="1.7" fill="{c['gold']}" opacity="0.5"/>
+    <circle cx="19" cy="129" r="1.7" fill="{c['gold']}" opacity="0.5"/>
+    <circle cx="101" cy="129" r="1.7" fill="{c['gold']}" opacity="0.5"/>
     """
     return svg(240, 320, body, 120, 160)
 
@@ -401,24 +437,64 @@ def generate_icons() -> None:
 # Backgrounds
 # ---------------------------------------------------------------------------
 
+def bg_vignette(accent: str = ANTIQUE_GOLD, opacity: float = 0.24) -> str:
+    return f"""
+    <rect x="0" y="0" width="1080" height="1920" fill="none" stroke="{accent}" stroke-width="6" opacity="{opacity:.2f}"/>
+    <rect x="28" y="28" width="1024" height="1864" rx="30" fill="none" stroke="{accent}" stroke-width="2" opacity="{opacity * 0.65:.2f}"/>
+    <path d="M 28 132 H 1052 M 28 1788 H 1052" fill="none" stroke="{accent}" stroke-width="2" opacity="{opacity * 0.45:.2f}"/>
+    """
+
+
+def bg_sparks(color: str, points: list[tuple[float, float, float]]) -> str:
+    return "".join(
+        f'<path d="M {x:.1f} {y - r:.1f} L {x + r * 0.35:.1f} {y:.1f} '
+        f'L {x:.1f} {y + r:.1f} L {x - r * 0.35:.1f} {y:.1f} Z" '
+        f'fill="{color}" opacity="0.55"/>'
+        for x, y, r in points
+    )
+
+
+def annular_wedge(cx: float, cy: float, r_in: float, r_out: float, start_deg: float, end_deg: float, fill: str) -> str:
+    a1 = math.radians(start_deg)
+    a2 = math.radians(end_deg)
+    x1 = cx + r_out * math.cos(a1)
+    y1 = cy + r_out * math.sin(a1)
+    x2 = cx + r_out * math.cos(a2)
+    y2 = cy + r_out * math.sin(a2)
+    x3 = cx + r_in * math.cos(a2)
+    y3 = cy + r_in * math.sin(a2)
+    x4 = cx + r_in * math.cos(a1)
+    y4 = cy + r_in * math.sin(a1)
+    return (
+        f'<path d="M {x1:.2f} {y1:.2f} A {r_out:.2f} {r_out:.2f} 0 0 1 {x2:.2f} {y2:.2f} '
+        f'L {x3:.2f} {y3:.2f} A {r_in:.2f} {r_in:.2f} 0 0 0 {x4:.2f} {y4:.2f} Z" fill="{fill}"/>'
+    )
+
+
 def bg_warm() -> str:
     lines = []
     for x in range(-200, 1300, 120):
-        lines.append(f'<path d="M {x} 0 L {x + 600} 1920" stroke="#d8c7a4" stroke-width="2" opacity="0.22"/>')
-        lines.append(f'<path d="M {x} 1920 L {x + 600} 0" stroke="#d8c7a4" stroke-width="2" opacity="0.18"/>')
+        lines.append(f'<path d="M {x} 0 L {x + 600} 1920" stroke="{ANTIQUE_GOLD}" stroke-width="2" opacity="0.14"/>')
+        lines.append(f'<path d="M {x} 1920 L {x + 600} 0" stroke="{CHAMPAGNE}" stroke-width="2" opacity="0.1"/>')
     body = f"""
     <defs>
       <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fcf6e9"/>
-        <stop offset="0.55" stop-color="#f6eedc"/>
-        <stop offset="1" stop-color="#ecdcc0"/>
+        <stop offset="0" stop-color="#2a1c12"/>
+        <stop offset="0.55" stop-color="#160f0b"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
       </linearGradient>
+      <radialGradient id="warmGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{CHAMPAGNE}" stop-opacity="0.6"/>
+        <stop offset="0.6" stop-color="{ANTIQUE_GOLD}" stop-opacity="0.22"/>
+        <stop offset="1" stop-color="{ANTIQUE_GOLD}" stop-opacity="0"/>
+      </radialGradient>
     </defs>
     <rect width="1080" height="1920" fill="url(#bg)"/>
-    <circle cx="540" cy="760" r="460" fill="#fff8e9" opacity="0.55"/>
-    <circle cx="540" cy="760" r="360" fill="#ffffff" opacity="0.25"/>
+    <circle cx="540" cy="760" r="520" fill="url(#warmGlow)"/>
+    <circle cx="540" cy="760" r="350" fill="{ANTIQUE_GOLD}" opacity="0.08"/>
     {''.join(lines)}
-    <rect x="0" y="1680" width="1080" height="240" fill="#1d6b58" opacity="0.08"/>
+    <rect x="0" y="1680" width="1080" height="240" fill="{EMERALD}" opacity="0.22"/>
+    {bg_vignette(ANTIQUE_GOLD, 0.3)}
     """
     return svg(1080, 1920, body)
 
@@ -426,25 +502,30 @@ def bg_warm() -> str:
 def bg_bamboo() -> str:
     stalks = []
     for x in (110, 260, 820, 970):
-        stalks.append(f'<rect x="{x}" y="0" width="24" height="1920" rx="12" fill="#5f9a6e" opacity="0.18"/>')
+        stalks.append(f'<rect x="{x}" y="0" width="24" height="1920" rx="12" fill="#57b184" opacity="0.22"/>')
         for y in range(180, 1920, 260):
-            stalks.append(f'<rect x="{x - 6}" y="{y}" width="36" height="12" rx="6" fill="#3f7752" opacity="0.16"/>')
+            stalks.append(f'<rect x="{x - 6}" y="{y}" width="36" height="12" rx="6" fill="{ANTIQUE_GOLD}" opacity="0.16"/>')
     leaves = []
     for x, y, angle in [(150, 420, -35), (230, 660, 30), (850, 520, 35), (940, 820, -25), (200, 1220, 40), (900, 1360, -40)]:
-        leaves.append(f'<ellipse cx="{x}" cy="{y}" rx="62" ry="16" fill="#3f7752" opacity="0.16" transform="rotate({angle} {x} {y})"/>')
+        leaves.append(f'<ellipse cx="{x}" cy="{y}" rx="62" ry="16" fill="{EMERALD}" opacity="0.34" transform="rotate({angle} {x} {y})"/>')
     body = f"""
     <defs>
       <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#eff7eb"/>
-        <stop offset="0.6" stop-color="#dfeedd"/>
-        <stop offset="1" stop-color="#c6dcc5"/>
+        <stop offset="0" stop-color="#123d33"/>
+        <stop offset="0.6" stop-color="#0a2a23"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
       </linearGradient>
+      <radialGradient id="bambooGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{CHAMPAGNE}" stop-opacity="0.18"/>
+        <stop offset="1" stop-color="{CHAMPAGNE}" stop-opacity="0"/>
+      </radialGradient>
     </defs>
     <rect width="1080" height="1920" fill="url(#bg)"/>
-    <circle cx="540" cy="740" r="430" fill="#ffffff" opacity="0.28"/>
+    <circle cx="540" cy="740" r="480" fill="url(#bambooGlow)"/>
     {''.join(stalks)}
     {''.join(leaves)}
-    <rect x="0" y="1720" width="1080" height="200" fill="#2f7d5c" opacity="0.08"/>
+    <rect x="0" y="1720" width="1080" height="200" fill="{EMERALD}" opacity="0.32"/>
+    {bg_vignette(ANTIQUE_GOLD, 0.24)}
     """
     return svg(1080, 1920, body)
 
@@ -452,34 +533,35 @@ def bg_bamboo() -> str:
 def bg_dusk() -> str:
     lanterns = []
     for x, y, r in [(170, 360, 16), (880, 300, 10), (760, 620, 8), (260, 700, 9), (920, 980, 12), (140, 1120, 7)]:
-        lanterns.append(f'<circle cx="{x}" cy="{y}" r="{r * 2.4}" fill="#f0c46c" opacity="0.08"/>')
-        lanterns.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#f0c46c" opacity="0.8"/>')
-        lanterns.append(f'<circle cx="{x}" cy="{y}" r="{max(3, r - 6)}" fill="#fff0c0" opacity="0.9"/>')
+        lanterns.append(f'<circle cx="{x}" cy="{y}" r="{r * 2.4}" fill="{ANTIQUE_GOLD}" opacity="0.09"/>')
+        lanterns.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{BRIGHT_GOLD}" opacity="0.82"/>')
+        lanterns.append(f'<circle cx="{x}" cy="{y}" r="{max(3, r - 6)}" fill="{CHAMPAGNE}" opacity="0.92"/>')
     waves = "".join(
-        f'<path d="M -100 {y} Q 170 {y - 40} 440 {y} T 1180 {y}" fill="none" stroke="#3f8a74" stroke-width="4" opacity="0.16"/>'
+        f'<path d="M -100 {y} Q 170 {y - 40} 440 {y} T 1180 {y}" fill="none" stroke="{ANTIQUE_GOLD}" stroke-width="4" opacity="0.16"/>'
         for y in (1420, 1500, 1580, 1660, 1740, 1820)
     )
     body = f"""
     <defs>
       <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#143f37"/>
-        <stop offset="0.55" stop-color="#0e302a"/>
-        <stop offset="1" stop-color="#081d1a"/>
+        <stop offset="0" stop-color="#30200f"/>
+        <stop offset="0.55" stop-color="#17110d"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
       </linearGradient>
       <radialGradient id="moon" cx="0.5" cy="0.5" r="0.5">
-        <stop offset="0" stop-color="#ffe9a8"/>
-        <stop offset="0.65" stop-color="#f0c46c"/>
-        <stop offset="1" stop-color="#f0c46c" stop-opacity="0"/>
+        <stop offset="0" stop-color="{CHAMPAGNE}"/>
+        <stop offset="0.65" stop-color="{ANTIQUE_GOLD}"/>
+        <stop offset="1" stop-color="{ANTIQUE_GOLD}" stop-opacity="0"/>
       </radialGradient>
     </defs>
     <rect width="1080" height="1920" fill="url(#bg)"/>
-    <circle cx="780" cy="430" r="210" fill="url(#moon)" opacity="0.35"/>
-    <circle cx="780" cy="430" r="92" fill="#f7dfa2" opacity="0.9"/>
-    <circle cx="750" cy="404" r="14" fill="#e5c47a" opacity="0.6"/>
-    <circle cx="812" cy="452" r="20" fill="#e5c47a" opacity="0.5"/>
+    <circle cx="780" cy="430" r="210" fill="url(#moon)" opacity="0.38"/>
+    <circle cx="780" cy="430" r="92" fill="{BRIGHT_GOLD}" opacity="0.88"/>
+    <circle cx="750" cy="404" r="14" fill="{ANTIQUE_GOLD}" opacity="0.6"/>
+    <circle cx="812" cy="452" r="20" fill="{ANTIQUE_GOLD}" opacity="0.5"/>
     {''.join(lanterns)}
     {waves}
-    <rect x="0" y="1780" width="1080" height="140" fill="#061411" opacity="0.5"/>
+    <rect x="0" y="1780" width="1080" height="140" fill="{NEAR_BLACK}" opacity="0.65"/>
+    {bg_vignette(ANTIQUE_GOLD, 0.26)}
     """
     return svg(1080, 1920, body)
 
@@ -488,38 +570,627 @@ def bg_sunrise() -> str:
     clouds = []
     for x, y, s in [(180, 560, 1.0), (820, 700, 0.8), (520, 940, 0.65), (160, 1220, 0.55)]:
         clouds.append(
-            f'<g opacity="0.35"><ellipse cx="{x}" cy="{y}" rx="{110 * s:.1f}" ry="{34 * s:.1f}" fill="#ffffff"/>'
-            f'<ellipse cx="{x + 70 * s:.1f}" cy="{y - 18 * s:.1f}" rx="{70 * s:.1f}" ry="{30 * s:.1f}" fill="#ffffff"/>'
-            f'<ellipse cx="{x - 80 * s:.1f}" cy="{y + 6 * s:.1f}" rx="{60 * s:.1f}" ry="{24 * s:.1f}" fill="#ffffff"/></g>'
+            f'<g opacity="0.18"><ellipse cx="{x}" cy="{y}" rx="{110 * s:.1f}" ry="{34 * s:.1f}" fill="{CHAMPAGNE}"/>'
+            f'<ellipse cx="{x + 70 * s:.1f}" cy="{y - 18 * s:.1f}" rx="{70 * s:.1f}" ry="{30 * s:.1f}" fill="{CHAMPAGNE}"/>'
+            f'<ellipse cx="{x - 80 * s:.1f}" cy="{y + 6 * s:.1f}" rx="{60 * s:.1f}" ry="{24 * s:.1f}" fill="{CHAMPAGNE}"/></g>'
         )
     body = f"""
     <defs>
       <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fdf0d8"/>
-        <stop offset="0.45" stop-color="#f8d9b2"/>
-        <stop offset="1" stop-color="#e9b18a"/>
+        <stop offset="0" stop-color="#44260f"/>
+        <stop offset="0.45" stop-color="#27150e"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
       </linearGradient>
       <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
-        <stop offset="0" stop-color="#fff6cf"/>
-        <stop offset="0.6" stop-color="#f8d27a"/>
-        <stop offset="1" stop-color="#f8d27a" stop-opacity="0"/>
+        <stop offset="0" stop-color="{CHAMPAGNE}"/>
+        <stop offset="0.6" stop-color="{BRIGHT_GOLD}"/>
+        <stop offset="1" stop-color="{BRIGHT_GOLD}" stop-opacity="0"/>
       </radialGradient>
     </defs>
     <rect width="1080" height="1920" fill="url(#bg)"/>
-    <circle cx="540" cy="640" r="300" fill="url(#sun)" opacity="0.65"/>
-    <circle cx="540" cy="640" r="130" fill="#ffe9a6" opacity="0.9"/>
+    <circle cx="540" cy="640" r="320" fill="url(#sun)" opacity="0.68"/>
+    <circle cx="540" cy="640" r="130" fill="{BRIGHT_GOLD}" opacity="0.92"/>
     {''.join(clouds)}
-    <path d="M 0 1580 Q 260 1480 540 1560 T 1080 1540 V 1920 H 0 Z" fill="#c97f5c" opacity="0.25"/>
-    <path d="M 0 1700 Q 300 1600 620 1680 T 1080 1660 V 1920 H 0 Z" fill="#9d5c47" opacity="0.22"/>
+    <path d="M 0 1580 Q 260 1480 540 1560 T 1080 1540 V 1920 H 0 Z" fill="{RUBY}" opacity="0.28"/>
+    <path d="M 0 1700 Q 300 1600 620 1680 T 1080 1660 V 1920 H 0 Z" fill="{ANTIQUE_GOLD}" opacity="0.24"/>
+    {bg_vignette(BRIGHT_GOLD, 0.28)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_velvet() -> str:
+    folds = []
+    for i, x in enumerate(range(-60, 1140, 120)):
+        shade = (RUBY, "#6b0a1d", "#3a0612")[i % 3]
+        folds.append(
+            f'<path d="M {x} 0 C {x + 34} 520 {x - 34} 1320 {x + 12} 1920 '
+            f'L {x + 120} 1920 C {x + 86} 1320 {x + 150} 520 {x + 116} 0 Z" '
+            f'fill="{shade}" opacity="0.92"/>'
+        )
+        folds.append(
+            f'<path d="M {x + 60} 40 C {x + 26} 560 {x + 92} 1280 {x + 56} 1880" '
+            f'fill="none" stroke="{ANTIQUE_GOLD}" stroke-width="3" opacity="0.2"/>'
+        )
+    valance = "M 0 0 H 1080 V 150 " + " ".join(
+        f"Q {x + 90} 240 {x} 150" for x in reversed(range(0, 1080, 180))
+    ) + " V 0 Z"
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#240610"/>
+        <stop offset="0.55" stop-color="#14040a"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="velvetGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{CHAMPAGNE}" stop-opacity="0.42"/>
+        <stop offset="0.6" stop-color="{ANTIQUE_GOLD}" stop-opacity="0.14"/>
+        <stop offset="1" stop-color="{ANTIQUE_GOLD}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <ellipse cx="540" cy="820" rx="340" ry="640" fill="url(#velvetGlow)" opacity="0.75"/>
+    {''.join(folds)}
+    <path d="M 0 0 H 360 C 320 560 350 1240 260 1920 H 0 Z" fill="#3a0612" opacity="0.72"/>
+    <path d="M 1080 0 H 720 C 760 560 730 1240 820 1920 H 1080 Z" fill="#3a0612" opacity="0.72"/>
+    <path d="{valance}" fill="#5c0918" opacity="0.96"/>
+    <path d="{valance}" fill="none" stroke="{ANTIQUE_GOLD}" stroke-width="4" opacity="0.7"/>
+    {bg_sparks(CHAMPAGNE, [(540, 300, 18), (450, 460, 10), (630, 520, 12), (540, 1180, 14)])}
+    {bg_vignette(ANTIQUE_GOLD, 0.3)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_felt() -> str:
+    speckles = []
+    for i in range(110):
+        x = (i * 137) % 1080
+        y = (i * 311) % 1920
+        r = 1.0 + (i % 3) * 0.7
+        speckles.append(f'<circle cx="{x}" cy="{y}" r="{r:.1f}" fill="{CHAMPAGNE}" opacity="0.06"/>')
+    nap = "".join(
+        f'<line x1="540" y1="860" x2="{540 + 420 * math.cos(math.radians(a)):.1f}" '
+        f'y2="{860 + 590 * math.sin(math.radians(a)):.1f}" stroke="{CHAMPAGNE}" stroke-width="2" opacity="0.05"/>'
+        for a in range(0, 360, 15)
+    )
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#0d5c43"/>
+        <stop offset="0.6" stop-color="#083b2f"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="feltGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{CHAMPAGNE}" stop-opacity="0.14"/>
+        <stop offset="1" stop-color="{CHAMPAGNE}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <ellipse cx="540" cy="860" rx="470" ry="650" fill="#0d5c43" opacity="0.72"/>
+    <ellipse cx="540" cy="860" rx="470" ry="650" fill="url(#feltGlow)"/>
+    {nap}
+    {''.join(speckles)}
+    <ellipse cx="540" cy="860" rx="470" ry="650" fill="none" stroke="{ANTIQUE_GOLD}" stroke-width="7" opacity="0.58"/>
+    <ellipse cx="540" cy="860" rx="438" ry="616" fill="none" stroke="{CHAMPAGNE}" stroke-width="2.5" stroke-dasharray="18 14" opacity="0.4"/>
+    <ellipse cx="540" cy="860" rx="300" ry="430" fill="none" stroke="{ANTIQUE_GOLD}" stroke-width="2" opacity="0.22"/>
+    <rect x="0" y="1720" width="1080" height="200" fill="{NEAR_BLACK}" opacity="0.45"/>
+    {bg_vignette(ANTIQUE_GOLD, 0.26)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_chrome() -> str:
+    panels = []
+    for x in range(40, 1080, 160):
+        panels.append(f'<rect x="{x}" y="90" width="120" height="1740" rx="10" fill="url(#panel)" opacity="0.55"/>')
+        panels.append(f'<line x1="{x + 60}" y1="90" x2="{x + 60}" y2="1830" stroke="#ffffff" stroke-width="2" opacity="0.12"/>')
+    reflections = "".join(
+        f'<rect x="{x}" y="1580" width="22" height="340" rx="11" fill="{CHAMPAGNE}" opacity="0.08"/>'
+        for x in range(80, 1040, 120)
+    )
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1b1f24"/>
+        <stop offset="0.55" stop-color="#0e1116"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <linearGradient id="panel" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#12161b"/>
+        <stop offset="0.25" stop-color="#5b6874"/>
+        <stop offset="0.5" stop-color="#1b2229"/>
+        <stop offset="0.75" stop-color="#83909b"/>
+        <stop offset="1" stop-color="#0e1216"/>
+      </linearGradient>
+      <linearGradient id="goldLine" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="{ANTIQUE_GOLD}"/>
+        <stop offset="0.5" stop-color="{BRIGHT_GOLD}"/>
+        <stop offset="1" stop-color="{ANTIQUE_GOLD}"/>
+      </linearGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    {''.join(panels)}
+    <rect x="0" y="250" width="1080" height="10" fill="url(#goldLine)" opacity="0.65"/>
+    <rect x="0" y="1560" width="1080" height="12" fill="url(#goldLine)" opacity="0.6"/>
+    <path d="M 250 780 A 290 290 0 0 1 830 780 V 1300 H 250 Z" fill="#080a0e" opacity="0.82"/>
+    <path d="M 250 780 A 290 290 0 0 1 830 780 V 1300 H 250 Z" fill="none" stroke="url(#goldLine)" stroke-width="6" opacity="0.8"/>
+    <path d="M 330 1300 V 900 A 210 210 0 0 1 750 900 V 1300" fill="none" stroke="{CHAMPAGNE}" stroke-width="2" opacity="0.3"/>
+    {reflections}
+    {bg_sparks(BRIGHT_GOLD, [(160, 430, 10), (920, 470, 12), (540, 1320, 14)])}
+    {bg_vignette(BRIGHT_GOLD, 0.24)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_marquee() -> str:
+    bulbs = []
+    for x in range(120, 961, 70):
+        for y in (150, 1770):
+            color = BRIGHT_GOLD if ((x + y) // 70) % 2 == 0 else CHAMPAGNE
+            bulbs.append(f'<circle cx="{x}" cy="{y}" r="30" fill="{color}" opacity="0.1"/>')
+            bulbs.append(f'<circle cx="{x}" cy="{y}" r="12" fill="{color}" opacity="0.88"/>')
+            bulbs.append(f'<circle cx="{x - 3}" cy="{y - 3}" r="4" fill="#ffffff" opacity="0.9"/>')
+    for y in range(220, 1701, 70):
+        for x in (90, 990):
+            color = BRIGHT_GOLD if ((x + y) // 70) % 2 == 0 else CHAMPAGNE
+            bulbs.append(f'<circle cx="{x}" cy="{y}" r="30" fill="{color}" opacity="0.1"/>')
+            bulbs.append(f'<circle cx="{x}" cy="{y}" r="12" fill="{color}" opacity="0.88"/>')
+            bulbs.append(f'<circle cx="{x - 3}" cy="{y - 3}" r="4" fill="#ffffff" opacity="0.9"/>')
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1a1020"/>
+        <stop offset="0.55" stop-color="#0f0a16"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="marqueeGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{BRIGHT_GOLD}" stop-opacity="0.22"/>
+        <stop offset="1" stop-color="{BRIGHT_GOLD}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <circle cx="540" cy="960" r="700" fill="url(#marqueeGlow)"/>
+    <rect x="150" y="260" width="780" height="1400" rx="60" fill="{NEAR_BLACK}" opacity="0.72"/>
+    <rect x="150" y="260" width="780" height="1400" rx="60" fill="none" stroke="{ANTIQUE_GOLD}" stroke-width="6" opacity="0.75"/>
+    <rect x="190" y="300" width="700" height="1320" rx="44" fill="none" stroke="{CHAMPAGNE}" stroke-width="2" opacity="0.35"/>
+    <path d="M 540 620 L 610 760 L 540 900 L 470 760 Z" fill="none" stroke="{BRIGHT_GOLD}" stroke-width="4" opacity="0.45"/>
+    <circle cx="540" cy="760" r="46" fill="none" stroke="{BRIGHT_GOLD}" stroke-width="3" opacity="0.5"/>
+    {''.join(bulbs)}
+    {bg_vignette(BRIGHT_GOLD, 0.28)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_roulette() -> str:
+    cx, cy, r_out, r_in = 540, 760, 430, 120
+    colors = (EMERALD, NEAR_BLACK, RUBY, "#073b2f")
+    wedges = [
+        annular_wedge(cx, cy, r_in, r_out, i * 15, i * 15 + 15, colors[i % len(colors)])
+        for i in range(24)
+    ]
+    spokes = "".join(
+        f'<line x1="{cx + r_in * math.cos(math.radians(a)):.1f}" y1="{cy + r_in * math.sin(math.radians(a)):.1f}" '
+        f'x2="{cx + r_out * math.cos(math.radians(a)):.1f}" y2="{cy + r_out * math.sin(math.radians(a)):.1f}" '
+        f'stroke="{ANTIQUE_GOLD}" stroke-width="2" opacity="0.45"/>'
+        for a in range(0, 360, 15)
+    )
+    pockets = "".join(
+        f'<circle cx="{cx + (r_out - 28) * math.cos(math.radians(a)):.1f}" '
+        f'cy="{cy + (r_out - 28) * math.sin(math.radians(a)):.1f}" r="7" fill="{CHAMPAGNE}" opacity="0.55"/>'
+        for a in range(7, 360, 15)
+    )
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#0c1f19"/>
+        <stop offset="0.6" stop-color="#081a15"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="wheelGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{CHAMPAGNE}" stop-opacity="0.2"/>
+        <stop offset="1" stop-color="{CHAMPAGNE}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <rect x="0" y="1380" width="1080" height="540" fill="{EMERALD}" opacity="0.26"/>
+    <circle cx="{cx}" cy="{cy}" r="470" fill="url(#wheelGlow)"/>
+    <ellipse cx="{cx}" cy="{cy + 34}" rx="450" ry="450" fill="{NEAR_BLACK}" opacity="0.55"/>
+    <circle cx="{cx}" cy="{cy}" r="{r_out + 16}" fill="#17130d" stroke="{ANTIQUE_GOLD}" stroke-width="6"/>
+    <circle cx="{cx}" cy="{cy}" r="{r_out}" fill="{ANTIQUE_GOLD}" opacity="0.85"/>
+    {''.join(wedges)}
+    {spokes}
+    {pockets}
+    <circle cx="{cx}" cy="{cy}" r="{r_in}" fill="#15110c" stroke="{BRIGHT_GOLD}" stroke-width="5"/>
+    <circle cx="{cx}" cy="{cy}" r="60" fill="{ANTIQUE_GOLD}" opacity="0.85"/>
+    <circle cx="{cx}" cy="{cy}" r="28" fill="{CHAMPAGNE}" opacity="0.8"/>
+    {bg_vignette(ANTIQUE_GOLD, 0.28)}
+    """
+    return svg(1080, 1920, body)
+
+
+def chip_stack(x: float, y: float, count: int, colors: tuple[str, ...], scale: float = 1.0) -> str:
+    parts = []
+    w = 150 * scale
+    h = 38 * scale
+    step = 25 * scale
+    for i in range(count):
+        cy = y + i * step
+        color = colors[i % len(colors)]
+        parts.append(
+            f'<rect x="{x - w / 2:.1f}" y="{cy:.1f}" width="{w:.1f}" height="{step + h * 0.55:.1f}" '
+            f'rx="{h * 0.42:.1f}" fill="{color}" opacity="0.94"/>'
+        )
+        parts.append(f'<ellipse cx="{x:.1f}" cy="{cy:.1f}" rx="{w / 2:.1f}" ry="{h / 2:.1f}" fill="{color}"/>')
+        parts.append(
+            f'<ellipse cx="{x:.1f}" cy="{cy:.1f}" rx="{w * 0.32:.1f}" ry="{h * 0.3:.1f}" '
+            f'fill="{CHAMPAGNE}" opacity="0.75"/>'
+        )
+        parts.append(
+            f'<ellipse cx="{x:.1f}" cy="{cy:.1f}" rx="{w * 0.18:.1f}" ry="{h * 0.16:.1f}" '
+            f'fill="{NEAR_BLACK}" opacity="0.55"/>'
+        )
+        for k in range(6):
+            a = math.radians(k * 60)
+            px = x + (w / 2 - 14 * scale) * math.cos(a)
+            py = cy + (h / 2 - 4 * scale) * math.sin(a)
+            parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{2.5 * scale:.1f}" fill="{CHAMPAGNE}" opacity="0.7"/>')
+    return "".join(parts)
+
+
+def bg_chipstack() -> str:
+    stacks = "".join([
+        chip_stack(260, 1300, 6, (EMERALD, ANTIQUE_GOLD), 0.95),
+        chip_stack(820, 1340, 5, (RUBY, ANTIQUE_GOLD), 0.9),
+        chip_stack(540, 1180, 8, (ANTIQUE_GOLD, SAPPHIRE), 1.0),
+        chip_stack(400, 1580, 5, (RUBY, CHAMPAGNE), 1.05),
+        chip_stack(720, 1620, 6, (EMERALD, BRIGHT_GOLD), 1.05),
+    ])
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1b130d"/>
+        <stop offset="0.55" stop-color="#100b09"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="chipGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{BRIGHT_GOLD}" stop-opacity="0.26"/>
+        <stop offset="1" stop-color="{BRIGHT_GOLD}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <ellipse cx="540" cy="1480" rx="500" ry="360" fill="url(#chipGlow)"/>
+    <ellipse cx="540" cy="1560" rx="480" ry="220" fill="{EMERALD}" opacity="0.3"/>
+    <ellipse cx="540" cy="1560" rx="480" ry="220" fill="none" stroke="{ANTIQUE_GOLD}" stroke-width="5" opacity="0.55"/>
+    {stacks}
+    {bg_sparks(CHAMPAGNE, [(180, 420, 14), (900, 520, 12), (540, 820, 16)])}
+    {bg_vignette(ANTIQUE_GOLD, 0.28)}
+    """
+    return svg(1080, 1920, body)
+
+
+def cocktail_glass(x: float, y: float, scale: float, kind: str) -> str:
+    if kind == "coupe":
+        w = 140 * scale
+        d = 82 * scale
+        bowl = (
+            f'M {x - w / 2:.1f} {y:.1f} L {x + w / 2:.1f} {y:.1f} '
+            f'Q {x + w * 0.34:.1f} {y + d:.1f} {x:.1f} {y + d * 1.05:.1f} '
+            f'Q {x - w * 0.34:.1f} {y + d:.1f} {x - w / 2:.1f} {y:.1f} Z'
+        )
+        liquid = (
+            f'M {x - w * 0.42:.1f} {y + d * 0.32:.1f} '
+            f'Q {x:.1f} {y + d * 0.86:.1f} {x + w * 0.42:.1f} {y + d * 0.32:.1f} '
+            f'Q {x:.1f} {y + d * 0.52:.1f} {x - w * 0.42:.1f} {y + d * 0.32:.1f} Z'
+        )
+        return (
+            f'<path d="{bowl}" fill="{CHAMPAGNE}" opacity="0.18" stroke="{CHAMPAGNE}" stroke-width="3"/>'
+            f'<path d="{liquid}" fill="{BRIGHT_GOLD}" opacity="0.5"/>'
+            f'<line x1="{x:.1f}" y1="{y + d * 1.05:.1f}" x2="{x:.1f}" y2="{y + d * 2.2:.1f}" '
+            f'stroke="{CHAMPAGNE}" stroke-width="{5 * scale:.1f}" opacity="0.75"/>'
+            f'<ellipse cx="{x:.1f}" cy="{y + d * 2.25:.1f}" rx="{w * 0.32:.1f}" ry="{7 * scale:.1f}" fill="{CHAMPAGNE}" opacity="0.7"/>'
+            f'<circle cx="{x + w * 0.3:.1f}" cy="{y + d * 0.12:.1f}" r="{8 * scale:.1f}" fill="{RUBY}"/>'
+        )
+    w = 96 * scale
+    h = 210 * scale
+    bubbles = "".join(
+        f'<circle cx="{x + (i % 3 - 1) * 18 * scale:.1f}" cy="{y + h * (0.35 + (i % 5) * 0.12):.1f}" '
+        f'r="{3 * scale:.1f}" fill="{CHAMPAGNE}" opacity="0.6"/>'
+        for i in range(10)
+    )
+    return (
+        f'<rect x="{x - w / 2:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{12 * scale:.1f}" '
+        f'fill="{CHAMPAGNE}" opacity="0.16" stroke="{CHAMPAGNE}" stroke-width="3"/>'
+        f'<rect x="{x - w / 2 + 6 * scale:.1f}" y="{y + h * 0.28:.1f}" width="{w - 12 * scale:.1f}" '
+        f'height="{h * 0.64:.1f}" rx="{8 * scale:.1f}" fill="{BRIGHT_GOLD}" opacity="0.42"/>'
+        f'{bubbles}'
+    )
+
+
+def bg_cocktail() -> str:
+    glasses = "".join([
+        cocktail_glass(240, 560, 1.1, "coupe"),
+        cocktail_glass(620, 500, 0.9, "highball"),
+        cocktail_glass(860, 760, 1.0, "coupe"),
+        cocktail_glass(430, 900, 0.8, "highball"),
+    ])
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1b0f2a"/>
+        <stop offset="0.6" stop-color="#120a1c"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="barGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{CHAMPAGNE}" stop-opacity="0.24"/>
+        <stop offset="1" stop-color="{CHAMPAGNE}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <circle cx="540" cy="820" r="620" fill="url(#barGlow)"/>
+    <rect x="0" y="420" width="1080" height="12" fill="{ANTIQUE_GOLD}" opacity="0.6"/>
+    <rect x="0" y="1020" width="1080" height="12" fill="{ANTIQUE_GOLD}" opacity="0.55"/>
+    <rect x="0" y="1420" width="1080" height="500" fill="#0a0610" opacity="0.55"/>
+    <ellipse cx="540" cy="1540" rx="460" ry="130" fill="{VIOLET}" opacity="0.12"/>
+    {glasses}
+    {bg_sparks(BRIGHT_GOLD, [(130, 300, 12), (940, 360, 14), (540, 1180, 10)])}
+    {bg_vignette(BRIGHT_GOLD, 0.26)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_highroller() -> str:
+    windows = []
+    for i in range(28):
+        x = 300 + (i % 7) * 62
+        y = 600 + (i // 7) * 92
+        windows.append(
+            f'<rect x="{x}" y="{y}" width="14" height="20" fill="{BRIGHT_GOLD}" '
+            f'opacity="{0.25 + (i % 4) * 0.12:.2f}"/>'
+        )
+    chandelier = "".join(
+        f'<circle cx="{x}" cy="330" r="34" fill="{BRIGHT_GOLD}" opacity="0.1"/>'
+        f'<circle cx="{x}" cy="330" r="10" fill="{CHAMPAGNE}" opacity="0.9"/>'
+        for x in (420, 480, 540, 600, 660)
+    )
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#201835"/>
+        <stop offset="0.55" stop-color="#120d1f"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="suiteGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{CHAMPAGNE}" stop-opacity="0.2"/>
+        <stop offset="1" stop-color="{CHAMPAGNE}" stop-opacity="0"/>
+      </radialGradient>
+      <clipPath id="archClip">
+        <path d="M 250 780 A 290 290 0 0 1 830 780 V 1180 H 250 Z"/>
+      </clipPath>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <circle cx="540" cy="760" r="620" fill="url(#suiteGlow)"/>
+    <path d="M 250 780 A 290 290 0 0 1 830 780 V 1180 H 250 Z" fill="#0b1622" stroke="{ANTIQUE_GOLD}" stroke-width="6"/>
+    <g clip-path="url(#archClip)">
+      <rect x="250" y="900" width="580" height="280" fill="#050a12"/>
+      {''.join(windows)}
+      <path d="M 250 780 A 290 290 0 0 1 830 780" fill="none" stroke="{BRIGHT_GOLD}" stroke-width="2" opacity="0.4"/>
+    </g>
+    <path d="M 540 40 V 300" stroke="{ANTIQUE_GOLD}" stroke-width="4" opacity="0.8"/>
+    <path d="M 440 330 Q 540 380 640 330 L 610 360 H 470 Z" fill="{ANTIQUE_GOLD}" opacity="0.9"/>
+    {chandelier}
+    <ellipse cx="540" cy="1740" rx="430" ry="120" fill="{RUBY}" opacity="0.16"/>
+    <path d="M 180 1560 Q 180 1500 240 1500 H 840 Q 900 1500 900 1560 V 1690 H 180 Z" fill="#3a0b1c" stroke="{ANTIQUE_GOLD}" stroke-width="4"/>
+    <path d="M 240 1540 H 840 M 360 1540 V 1690 M 720 1540 V 1690" stroke="{ANTIQUE_GOLD}" stroke-width="2" opacity="0.4"/>
+    {bg_sparks(CHAMPAGNE, [(140, 260, 12), (940, 240, 14), (540, 1120, 12)])}
+    {bg_vignette(ANTIQUE_GOLD, 0.3)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_vaultdoor() -> str:
+    bolts = "".join(
+        f'<circle cx="{540 + 392 * math.cos(math.radians(a)):.1f}" cy="{830 + 392 * math.sin(math.radians(a)):.1f}" '
+        f'r="24" fill="{ANTIQUE_GOLD}"/>'
+        f'<circle cx="{540 + 392 * math.cos(math.radians(a)):.1f}" cy="{830 + 392 * math.sin(math.radians(a)):.1f}" '
+        f'r="12" fill="#15110c"/>'
+        for a in range(0, 360, 30)
+    )
+    spokes = "".join(
+        f'<line x1="{540 + 96 * math.cos(math.radians(a)):.1f}" y1="{830 + 96 * math.sin(math.radians(a)):.1f}" '
+        f'x2="{540 + 330 * math.cos(math.radians(a)):.1f}" y2="{830 + 330 * math.sin(math.radians(a)):.1f}" '
+        f'stroke="{ANTIQUE_GOLD}" stroke-width="14" opacity="0.6"/>'
+        for a in range(0, 360, 45)
+    )
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1a1d20"/>
+        <stop offset="0.6" stop-color="#0f1114"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="steel" cx="0.4" cy="0.32" r="0.75">
+        <stop offset="0" stop-color="#7d8994"/>
+        <stop offset="0.5" stop-color="#2a3037"/>
+        <stop offset="1" stop-color="#0b0e12"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <rect x="0" y="220" width="1080" height="12" fill="{ANTIQUE_GOLD}" opacity="0.4"/>
+    <rect x="0" y="1580" width="1080" height="12" fill="{ANTIQUE_GOLD}" opacity="0.4"/>
+    <circle cx="540" cy="830" r="500" fill="#0c0e11" opacity="0.9"/>
+    <circle cx="540" cy="830" r="440" fill="url(#steel)" stroke="{ANTIQUE_GOLD}" stroke-width="8"/>
+    <circle cx="540" cy="830" r="372" fill="none" stroke="{BRIGHT_GOLD}" stroke-width="3" opacity="0.55"/>
+    <circle cx="540" cy="830" r="320" fill="url(#steel)" stroke="{ANTIQUE_GOLD}" stroke-width="4"/>
+    {spokes}
+    {bolts}
+    <circle cx="540" cy="830" r="110" fill="#14181d" stroke="{BRIGHT_GOLD}" stroke-width="5"/>
+    <circle cx="540" cy="830" r="56" fill="{ANTIQUE_GOLD}"/>
+    <path d="M 540 830 L 540 778 M 540 830 L 585 856 M 540 830 L 495 856" fill="none" stroke="#15110c" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="540" cy="830" r="18" fill="{CHAMPAGNE}"/>
+    {bg_sparks(BRIGHT_GOLD, [(150, 460, 12), (930, 500, 14), (540, 1420, 16)])}
+    {bg_vignette(ANTIQUE_GOLD, 0.3)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_neonstrip() -> str:
+    lights = []
+    for i, (x, color) in enumerate([
+        (90, VIOLET), (240, HOT_PINK), (390, SAPPHIRE),
+        (690, CHAMPAGNE), (840, VIOLET), (990, HOT_PINK),
+    ]):
+        top = 260 + (i % 3) * 110
+        bottom = 1080 + (i % 2) * 90
+        lights.append(
+            f'<rect x="{x - 16}" y="{top}" width="32" height="{bottom - top}" rx="16" fill="{color}" opacity="0.18"/>'
+            f'<rect x="{x - 5}" y="{top}" width="10" height="{bottom - top}" rx="5" fill="{color}" opacity="0.92"/>'
+        )
+        lights.append(
+            f'<path d="M {x - 10} 1880 L {x + 10} 1880 L {560 + (x - 560) * 0.12:.1f} 980 '
+            f'L {550 + (x - 560) * 0.12:.1f} 980 Z" fill="{color}" opacity="0.14"/>'
+        )
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#170b2a"/>
+        <stop offset="0.5" stop-color="#0d0718"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="stripGlow" cx="0.5" cy="0.45" r="0.6">
+        <stop offset="0" stop-color="{HOT_PINK}" stop-opacity="0.22"/>
+        <stop offset="1" stop-color="{HOT_PINK}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <circle cx="540" cy="860" r="620" fill="url(#stripGlow)"/>
+    <path d="M 120 760 Q 540 240 960 760" fill="none" stroke="{VIOLET}" stroke-width="6" opacity="0.6"/>
+    <path d="M 180 800 Q 540 340 900 800" fill="none" stroke="{HOT_PINK}" stroke-width="3" opacity="0.45"/>
+    <path d="M 0 980 H 1080" stroke="{SAPPHIRE}" stroke-width="4" opacity="0.4"/>
+    <path d="M 0 980 L 420 1920 H 660 L 1080 980 Z" fill="#08060e" opacity="0.8"/>
+    <path d="M 420 1920 L 540 980 M 660 1920 L 540 980" stroke="{ANTIQUE_GOLD}" stroke-width="2" opacity="0.25"/>
+    {''.join(lights)}
+    {bg_sparks(CHAMPAGNE, [(540, 520, 16), (320, 380, 10), (760, 420, 12)])}
+    {bg_vignette(HOT_PINK, 0.24)}
+    """
+    return svg(1080, 1920, body)
+
+
+def bg_jackpotwheel() -> str:
+    cx, cy, r = 540, 820, 390
+    colors = (
+        BRIGHT_GOLD, CHAMPAGNE, EMERALD, BRIGHT_GOLD, RUBY, CHAMPAGNE,
+        BRIGHT_GOLD, VIOLET, CHAMPAGNE, HOT_PINK, BRIGHT_GOLD, EMERALD,
+    )
+    wedges = [
+        annular_wedge(cx, cy, 40, r, i * 30, i * 30 + 30, colors[i % len(colors)])
+        for i in range(12)
+    ]
+    burst = "".join(
+        f'<line x1="{cx}" y1="{cy}" x2="{cx + 700 * math.cos(math.radians(a)):.1f}" '
+        f'y2="{cy + 700 * math.sin(math.radians(a)):.1f}" stroke="{BRIGHT_GOLD}" stroke-width="3" opacity="0.12"/>'
+        for a in range(0, 360, 15)
+    )
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#201307"/>
+        <stop offset="0.55" stop-color="#120c08"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="jackpotGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{BRIGHT_GOLD}" stop-opacity="0.3"/>
+        <stop offset="1" stop-color="{BRIGHT_GOLD}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <circle cx="{cx}" cy="{cy}" r="640" fill="url(#jackpotGlow)"/>
+    {burst}
+    <circle cx="{cx}" cy="{cy}" r="{r + 22}" fill="#15100a" stroke="{ANTIQUE_GOLD}" stroke-width="10"/>
+    <circle cx="{cx}" cy="{cy}" r="{r}" fill="{ANTIQUE_GOLD}" opacity="0.9"/>
+    {''.join(wedges)}
+    <circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{BRIGHT_GOLD}" stroke-width="5"/>
+    <circle cx="{cx}" cy="{cy}" r="70" fill="#17120c" stroke="{CHAMPAGNE}" stroke-width="6"/>
+    <circle cx="{cx}" cy="{cy}" r="28" fill="{BRIGHT_GOLD}"/>
+    <path d="M 540 470 L 504 392 L 576 392 Z" fill="{BRIGHT_GOLD}" stroke="{ANTIQUE_GOLD}" stroke-width="4"/>
+    <rect x="470" y="1210" width="140" height="280" rx="20" fill="#15100a" stroke="{ANTIQUE_GOLD}" stroke-width="6"/>
+    <ellipse cx="540" cy="1510" rx="190" ry="42" fill="#15100a" stroke="{ANTIQUE_GOLD}" stroke-width="6"/>
+    {bg_sparks(CHAMPAGNE, [(180, 300, 16), (900, 340, 14), (540, 1680, 18)])}
+    {bg_vignette(BRIGHT_GOLD, 0.3)}
+    """
+    return svg(1080, 1920, body)
+
+
+def gold_bar(x: float, y: float, w: float, h: float) -> str:
+    return (
+        f'<path d="M {x:.1f} {y:.1f} L {x + w * 0.18:.1f} {y - h * 0.22:.1f} '
+        f'L {x + w:.1f} {y - h * 0.22:.1f} L {x + w * 0.82:.1f} {y:.1f} Z" fill="{BRIGHT_GOLD}" opacity="0.95"/>'
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="5" fill="{ANTIQUE_GOLD}"/>'
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h * 0.18:.1f}" rx="3" fill="{BRIGHT_GOLD}" opacity="0.55"/>'
+        f'<line x1="{x + w * 0.12:.1f}" y1="{y + h * 0.55:.1f}" x2="{x + w * 0.88:.1f}" y2="{y + h * 0.55:.1f}" '
+        f'stroke="{CHAMPAGNE}" stroke-width="3" opacity="0.5"/>'
+    )
+
+
+def bg_goldroom() -> str:
+    bars = []
+    for y, count, scale in ((1340, 4, 0.9), (1520, 5, 0.95), (1710, 6, 1.0)):
+        w = 150 * scale
+        h = 80 * scale
+        gap = 12 * scale
+        total = count * w + (count - 1) * gap
+        start = (1080 - total) / 2
+        for i in range(count):
+            bars.append(gold_bar(start + i * (w + gap), y, w, h))
+    rays = "".join(
+        f'<path d="M 540 240 L {x} 1920 L {x + 90} 1920 Z" fill="{BRIGHT_GOLD}" opacity="0.05"/>'
+        for x in range(0, 1080, 180)
+    )
+    body = f"""
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2c1e09"/>
+        <stop offset="0.55" stop-color="#160f08"/>
+        <stop offset="1" stop-color="{NEAR_BLACK}"/>
+      </linearGradient>
+      <radialGradient id="vaultGlow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="{CHAMPAGNE}" stop-opacity="0.5"/>
+        <stop offset="0.6" stop-color="{ANTIQUE_GOLD}" stop-opacity="0.2"/>
+        <stop offset="1" stop-color="{ANTIQUE_GOLD}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="url(#bg)"/>
+    <circle cx="540" cy="780" r="620" fill="url(#vaultGlow)"/>
+    <rect x="120" y="280" width="840" height="1040" rx="40" fill="#0d0906" opacity="0.6" stroke="{ANTIQUE_GOLD}" stroke-width="8"/>
+    <rect x="170" y="330" width="740" height="940" rx="28" fill="none" stroke="{BRIGHT_GOLD}" stroke-width="3" opacity="0.45"/>
+    {rays}
+    <rect x="0" y="1320" width="1080" height="600" fill="#0b0705" opacity="0.5"/>
+    <ellipse cx="540" cy="1720" rx="500" ry="180" fill="{BRIGHT_GOLD}" opacity="0.08"/>
+    {''.join(bars)}
+    {bg_sparks(CHAMPAGNE, [(260, 480, 16), (820, 560, 14), (540, 1040, 18), (200, 1180, 12)])}
+    {bg_vignette(BRIGHT_GOLD, 0.32)}
     """
     return svg(1080, 1920, body)
 
 
 def generate_backgrounds() -> None:
-    write(BG / "bg_warm.svg", bg_warm())
-    write(BG / "bg_bamboo.svg", bg_bamboo())
-    write(BG / "bg_dusk.svg", bg_dusk())
-    write(BG / "bg_sunrise.svg", bg_sunrise())
+    for name, generator in (
+        ("warm", bg_warm),
+        ("bamboo", bg_bamboo),
+        ("dusk", bg_dusk),
+        ("sunrise", bg_sunrise),
+        ("velvet", bg_velvet),
+        ("felt", bg_felt),
+        ("chrome", bg_chrome),
+        ("marquee", bg_marquee),
+        ("roulette", bg_roulette),
+        ("chipstack", bg_chipstack),
+        ("cocktail", bg_cocktail),
+        ("highroller", bg_highroller),
+        ("vaultdoor", bg_vaultdoor),
+        ("neonstrip", bg_neonstrip),
+        ("jackpotwheel", bg_jackpotwheel),
+        ("goldroom", bg_goldroom),
+    ):
+        write(BG / f"bg_{name}.svg", generator())
 
 
 # ---------------------------------------------------------------------------

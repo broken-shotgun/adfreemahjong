@@ -62,16 +62,20 @@ func _draw() -> void:
 		_rebuild()
 		if _points.is_empty():
 			return
+	var gold := Color("#ffd75e")
+	var red := Color("#a30f27")
 	for i in range(_points.size()):
 		var pulse := 0.5
 		if not AppSettings.reduce_motion:
-			pulse = 0.5 + 0.5 * sin(_time * 4.2 - float(i) * 0.55)
-		var alpha := 0.12 + intensity * 0.5 + pulse * intensity * 0.3
-		var col := UI.GOLD_LIGHT
+			pulse = 0.5 + 0.5 * sin(_time * (6.0 if fever else 4.2) - float(i) * 0.55)
+		var base := gold if i % 2 == 0 else red
+		var alpha := 0.22 + intensity * 0.55 + pulse * intensity * 0.35
+		var col := base
 		if fever:
-			alpha = 0.25 + pulse * 0.65
-			col = UI.GOLD_LIGHT.lerp(UI.DANGER, pulse)
+			alpha = 0.45 + pulse * 0.55
+			col = base.lerp(gold if base == red else red, pulse * 0.7)
 		else:
-			col = UI.GOLD_LIGHT.lerp(UI.JADE, (1.0 - intensity) * 0.4)
-		var radius := _radius * (0.8 + intensity * 0.8 + (0.25 if fever else 0.0))
+			col = base.lerp(Color("#f4e3b2"), 0.18 + (1.0 - intensity) * 0.12)
+		var radius := _radius * (0.95 + intensity * 1.0 + (0.45 if fever else 0.0) + pulse * (0.25 if fever else 0.08))
+		draw_circle(_points[i], radius + 2.5, Color(col.r, col.g, col.b, clampf(alpha * 0.35, 0.0, 1.0)))
 		draw_circle(_points[i], radius, Color(col.r, col.g, col.b, clampf(alpha, 0.0, 1.0)))

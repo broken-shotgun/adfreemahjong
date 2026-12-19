@@ -31,7 +31,7 @@ const DEFS := {
 		"points": 900,
 		"coins": 45,
 		"charge": 22.0,
-		"color": "ffd24a",
+		"color": "ffd75e",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"big3_rainbow": {
@@ -43,7 +43,7 @@ const DEFS := {
 		"points": 650,
 		"coins": 30,
 		"charge": 16.0,
-		"color": "5ad1c8",
+		"color": "4d9dff",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"rainbow_suits": {
@@ -55,7 +55,7 @@ const DEFS := {
 		"points": 550,
 		"coins": 24,
 		"charge": 14.0,
-		"color": "7aa8ff",
+		"color": "4d9dff",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"quad": {
@@ -67,7 +67,7 @@ const DEFS := {
 		"points": 800,
 		"coins": 40,
 		"charge": 18.0,
-		"color": "ffd24a",
+		"color": "ffd75e",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"suit_streak": {
@@ -79,7 +79,7 @@ const DEFS := {
 		"points": 1200,
 		"coins": 55,
 		"charge": 24.0,
-		"color": "ff9d3d",
+		"color": "ff61ad",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"wind_sweep": {
@@ -91,7 +91,7 @@ const DEFS := {
 		"points": 1500,
 		"coins": 70,
 		"charge": 28.0,
-		"color": "7aa8ff",
+		"color": "4d9dff",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"dragon_rally": {
@@ -103,7 +103,7 @@ const DEFS := {
 		"points": 1800,
 		"coins": 90,
 		"charge": 30.0,
-		"color": "ff5f8f",
+		"color": "ff61ad",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"flower_power": {
@@ -115,7 +115,7 @@ const DEFS := {
 		"points": 1000,
 		"coins": 50,
 		"charge": 18.0,
-		"color": "ff8fd0",
+		"color": "ff61ad",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"season_cycle": {
@@ -127,7 +127,7 @@ const DEFS := {
 		"points": 1000,
 		"coins": 50,
 		"charge": 18.0,
-		"color": "74e29b",
+		"color": "2fd39a",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"speed_demon": {
@@ -139,7 +139,7 @@ const DEFS := {
 		"points": 600,
 		"coins": 28,
 		"charge": 12.0,
-		"color": "5ad1c8",
+		"color": "4d9dff",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"comeback": {
@@ -151,7 +151,7 @@ const DEFS := {
 		"points": 450,
 		"coins": 20,
 		"charge": 10.0,
-		"color": "74e29b",
+		"color": "2fd39a",
 		"icon": "res://assets/ui/icon_combo.svg",
 	},
 	"golden_pair": {
@@ -163,7 +163,7 @@ const DEFS := {
 		"points": 500,
 		"coins": 40,
 		"charge": 8.0,
-		"color": "f6c74a",
+		"color": "ffd75e",
 		"icon": "res://assets/ui/icon_gold.svg",
 	},
 	"scatter": {
@@ -175,7 +175,7 @@ const DEFS := {
 		"points": 350,
 		"coins": 18,
 		"charge": 10.0,
-		"color": "e14b3b",
+		"color": "ff4d6d",
 		"icon": "res://assets/ui/icon_scatter.svg",
 	},
 	"scatter_bonus": {
@@ -187,7 +187,7 @@ const DEFS := {
 		"points": 2200,
 		"coins": 120,
 		"charge": 35.0,
-		"color": "ff5f8f",
+		"color": "ff61ad",
 		"icon": "res://assets/ui/icon_scatter.svg",
 	},
 	"fever": {
@@ -199,7 +199,7 @@ const DEFS := {
 		"points": 800,
 		"coins": 60,
 		"charge": 25.0,
-		"color": "ff7a2f",
+		"color": "ff4d6d",
 		"icon": "res://assets/ui/icon_heat.svg",
 	},
 	"jackpot": {
@@ -211,7 +211,7 @@ const DEFS := {
 		"points": 5000,
 		"coins": 0,
 		"charge": 0.0,
-		"color": "ffd24a",
+		"color": "ffd75e",
 		"icon": "res://assets/ui/icon_jackpot.svg",
 	},
 	"clean_finish": {
@@ -223,16 +223,16 @@ const DEFS := {
 		"points": 600,
 		"coins": 30,
 		"charge": 0.0,
-		"color": "74e29b",
+		"color": "2fd39a",
 		"icon": "res://assets/ui/icon_star.svg",
 	},
 }
 
 const TIER_COLORS := {
-	1: Color(0.45, 0.89, 0.61),
-	2: Color(0.35, 0.82, 0.78),
-	3: Color(1.0, 0.82, 0.29),
-	4: Color(1.0, 0.37, 0.56),
+	1: Color(0.957, 0.886, 0.698),
+	2: Color(0.302, 0.678, 1.0),
+	3: Color(1.0, 0.843, 0.369),
+	4: Color(1.0, 0.380, 0.680),
 }
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Jade Mahjong layout JSON files.
+"""Generate Mahjong Jackpot Solitaire layout JSON files.
 
 Coordinates are in half-tile units: every tile occupies a 2x2 footprint.
 Tiles on the same layer are always on a 2-unit grid, so they never overlap.

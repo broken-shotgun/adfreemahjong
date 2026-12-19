@@ -9,7 +9,7 @@ func _init() -> void:
 
 
 func _run() -> void:
-	print("== Jade Mahjong core tests ==")
+	print("== Mahjong Jackpot Solitaire core tests ==")
 	_test_match_rules()
 	_test_pair_pool()
 	_test_layout_geometry()
@@ -22,6 +22,9 @@ func _run() -> void:
 	_test_combo_tracker()
 	_test_achievement_defs()
 	_test_level_catalog()
+	_test_prize_catalog()
+	_test_prize_manager()
+	_test_prize_migration()
 	print("")
 	if _failures == 0:
 		print("PASS: %d checks" % _checks)
@@ -47,6 +50,249 @@ func _check_eq(actual: Variant, expected: Variant, message: String) -> void:
 
 func _tiny_layout(slots: Array) -> LayoutData:
 	return LayoutData.from_dict({"id": "tiny", "name": "Tiny", "slots": slots})
+
+
+func _snapshot_save_data() -> Dictionary:
+	return SaveManager.data.duplicate(true)
+
+
+func _restore_save_data(snapshot: Dictionary) -> void:
+	SaveManager.data = snapshot.duplicate(true)
+	SaveManager.save_game()
+
+
+func _reset_prize_test_state() -> void:
+	SaveManager.data["coins"] = 0
+	SaveManager.data["unlocks"] = {
+		"themes": ["ivory"],
+		"backgrounds": ["warm"],
+	}
+	SaveManager.data["equipped"] = {
+		"theme": "ivory",
+		"background": "warm",
+	}
+	SaveManager.data["prize_vault"] = {
+		"keys": 0,
+		"free_keys": 0,
+		"free_boxes": 0,
+		"opens": 0,
+		"duplicates": 0,
+		"pity": {
+			"rare": 0,
+			"epic": 0,
+			"legendary": 0,
+		},
+		"migration_v2_done": true,
+	}
+	SaveManager.data["version"] = 2
+	SaveManager.save_game()
+
+
+func _test_prize_catalog() -> void:
+	var all := PrizeCatalog.all()
+	_check_eq(all.size(), 33, "prize catalog has 33 items")
+	_check_eq(PrizeCatalog.themes().size(), 17, "prize catalog has 17 tile sets")
+	_check_eq(PrizeCatalog.backgrounds().size(), 16, "prize catalog has 16 backdrops")
+	_check_eq(PrizeCatalog.total_count(), 33, "total prize count matches")
+	var key_price := int(PrizeCatalog.KEY_PRICE) if "KEY_PRICE" in PrizeCatalog else int(PrizeCatalog.BOX_PRICE)
+	_check_eq(key_price, 1500, "key price is 1500")
+	_check_eq(PrizeCatalog.max_price(), 1500, "max prize price is 1500")
+	_check(PrizeCatalog.max_price() / Balance.TARGET_COINS_PER_HOUR <= Balance.MAX_UNLOCK_HOURS, "box price fits unlock pacing budget")
+
+	var seen: Dictionary = {}
+	var rarity_counts := {"common": 0, "uncommon": 0, "rare": 0, "epic": 0, "legendary": 0}
+	var new_theme_count := 0
+	var new_background_count := 0
+	var legacy_theme_ids := {"ivory": true, "jade": true, "slate": true, "porcelain": true}
+	var legacy_background_ids := {"warm": true, "bamboo": true, "dusk": true, "sunrise": true}
+	for item in all:
+		var id := str(item.get("id", ""))
+		_check(not id.is_empty(), "prize has an id")
+		_check(not seen.has(id), "prize id is unique: %s" % id)
+		seen[id] = true
+		var rarity := str(item.get("rarity", ""))
+		_check(PrizeRarity.ORDER.has(rarity), "prize rarity is valid: %s" % id)
+		rarity_counts[rarity] = int(rarity_counts.get(rarity, 0)) + 1
+		var category := str(item.get("category", ""))
+		_check(category == "tileset" or category == "background", "prize category is valid: %s" % id)
+		if category == "tileset":
+			var base_path := str(item.get("base", ""))
+			_check(FileAccess.file_exists(base_path), "tile base asset exists: %s" % base_path)
+			_check(not str(item.get("face_tint", "")).is_empty(), "tile has face tint: %s" % id)
+			_check(not str(item.get("accent", "")).is_empty(), "tile has accent: %s" % id)
+			if not legacy_theme_ids.has(id):
+				new_theme_count += 1
+		else:
+			var texture_path := str(item.get("texture", ""))
+			_check(FileAccess.file_exists(texture_path), "background asset exists: %s" % texture_path)
+			_check(not str(item.get("tint", "")).is_empty(), "background has tint: %s" % id)
+			if not legacy_background_ids.has(id):
+				new_background_count += 1
+
+	_check_eq(rarity_counts["common"], 10, "common prize count matches")
+	_check_eq(rarity_counts["uncommon"], 8, "uncommon prize count matches")
+	_check_eq(rarity_counts["rare"], 7, "rare prize count matches")
+	_check_eq(rarity_counts["epic"], 6, "epic prize count matches")
+	_check_eq(rarity_counts["legendary"], 2, "legendary prize count matches")
+	_check_eq(new_theme_count, 13, "13 new tile sets added")
+	_check_eq(new_background_count, 12, "12 new backdrops added")
+
+	var weight_sum := 0.0
+	for rarity in PrizeRarity.ORDER:
+		weight_sum += PrizeRarity.weight(rarity)
+	_check(is_equal_approx(weight_sum, 100.0), "rarity odds weights sum to 100")
+
+	_check_eq(PrizeRarity.duplicate_refund("common"), 150, "common duplicate refund")
+	_check_eq(PrizeRarity.duplicate_refund("uncommon"), 300, "uncommon duplicate refund")
+	_check_eq(PrizeRarity.duplicate_refund("rare"), 600, "rare duplicate refund")
+	_check_eq(PrizeRarity.duplicate_refund("epic"), 1200, "epic duplicate refund")
+	_check_eq(PrizeRarity.duplicate_refund("legendary"), 3000, "legendary duplicate refund")
+	_check_eq(PrizeRarity.particles("common"), 8, "common particle count")
+	_check_eq(PrizeRarity.particles("uncommon"), 16, "uncommon particle count")
+	_check_eq(PrizeRarity.particles("rare"), 32, "rare particle count")
+	_check_eq(PrizeRarity.particles("epic"), 64, "epic particle count")
+	_check_eq(PrizeRarity.particles("legendary"), 120, "legendary particle count")
+	_check(PrizeRarity.is_at_least("legendary", "rare"), "legendary is at least rare")
+	_check(not PrizeRarity.is_at_least("common", "rare"), "common is not at least rare")
+	_check(PrizeCatalog.is_starter("ivory"), "ivory is a starter")
+	_check(PrizeCatalog.is_starter("warm"), "warm is a starter")
+	_check(not PrizeCatalog.is_starter("jade"), "jade is not a starter")
+
+
+func _test_prize_manager() -> void:
+	var snapshot := _snapshot_save_data()
+	_reset_prize_test_state()
+	PrizeManager.set_seed(12345)
+
+	var progress := PrizeManager.collection_progress()
+	_check_eq(int(progress["owned"]), 2, "fresh vault starts with two starters")
+	_check_eq(int(progress["total"]), 33, "collection total is 33")
+
+	var odds := PrizeManager.odds()
+	_check_eq(int(odds.get("box_cost", odds.get("key_cost", 0))), 1500, "odds report key/box cost")
+	_check_eq(int(odds["pity_rare"]), 5, "odds report rare pity")
+	_check_eq(int(odds["pity_epic"]), 20, "odds report epic pity")
+	_check_eq(int(odds["pity_legendary"]), 80, "odds report legendary pity")
+
+	# Buying keys spends J-coins; opening a box consumes a key but not coins.
+	SaveManager.data["coins"] = 1500
+	SaveManager.data["prize_vault"]["keys"] = 0
+	SaveManager.data["prize_vault"]["free_keys"] = 0
+	SaveManager.data["prize_vault"]["free_boxes"] = 0
+	SaveManager.save_game()
+	_check(PrizeManager.buy_keys(1), "buy_keys(1) succeeds with enough coins")
+	_check_eq(Economy.coins(), 0, "buying a key spends 1500 J-coins")
+	_check_eq(PrizeManager.keys(), 1, "buying a key adds one key")
+	var paid_result := PrizeManager.open_box()
+	_check(not paid_result.is_empty(), "opening with a bought key returns a result")
+	_check(not bool(paid_result.get("used_free_key", paid_result.get("used_free_box", true))), "bought key is not marked free")
+	_check_eq(PrizeManager.keys(), 0, "opening a box consumes one key")
+	_check_eq(Economy.coins(), 0, "opening a box does not spend J-coins")
+	_check(PrizeCatalog.find(str(paid_result.get("id", ""))).size() > 0, "opened prize exists in catalog")
+	_check(paid_result.has("keys_remaining"), "open result reports keys remaining")
+	_check(PrizeManager.owns(str(paid_result.get("id", ""))) or bool(paid_result.get("duplicate", false)), "opened prize is owned or refunded as duplicate")
+
+	# Free key path.
+	PrizeManager.add_free_keys(1)
+	_check_eq(PrizeManager.free_keys(), 1, "free key is credited")
+	_check_eq(PrizeManager.keys(), 1, "free key counts toward available keys")
+	SaveManager.data["coins"] = 0
+	SaveManager.save_game()
+	var free_result := PrizeManager.open_box()
+	_check(not free_result.is_empty(), "free key opens a box")
+	_check(bool(free_result.get("used_free_key", free_result.get("used_free_box", false))), "free key result is marked free")
+	_check_eq(Economy.coins(), 0, "free key does not spend coins")
+	_check_eq(PrizeManager.keys(), 0, "free key is consumed")
+
+	# Pity counters.
+	var opened_rarity := str(paid_result.get("rarity", "common"))
+	var pity: Dictionary = SaveManager.data.get("prize_vault", {}).get("pity", {})
+	_check_eq(int(pity.get(opened_rarity, -1)), 0, "opened rarity pity resets")
+	for key in ["rare", "epic", "legendary"]:
+		if key != opened_rarity:
+			_check(int(pity.get(key, 0)) >= 1, "other pity counters advance: %s" % key)
+
+	SaveManager.data["prize_vault"]["pity"] = {"rare": 4, "epic": 0, "legendary": 0}
+	SaveManager.save_game()
+	PrizeManager.set_seed(77)
+	var pity_roll := PrizeManager.roll()
+	_check(PrizeRarity.is_at_least(str(pity_roll.get("rarity", "common")), "rare"), "rare pity forces at least rare")
+
+	# Duplicate path: own every non-starter prize so the next open must refund.
+	SaveManager.data["coins"] = 0
+	SaveManager.data["prize_vault"]["keys"] = 1
+	SaveManager.data["prize_vault"]["free_keys"] = 0
+	SaveManager.data["prize_vault"]["free_boxes"] = 0
+	SaveManager.data["unlocks"] = {
+		"themes": [],
+		"backgrounds": [],
+	}
+	for item in PrizeCatalog.themes():
+		(SaveManager.data["unlocks"]["themes"] as Array).append(str(item["id"]))
+	for item in PrizeCatalog.backgrounds():
+		(SaveManager.data["unlocks"]["backgrounds"] as Array).append(str(item["id"]))
+	SaveManager.save_game()
+	var coins_before_dupe := Economy.coins()
+	var dupe_result := PrizeManager.open_box()
+	_check(not dupe_result.is_empty(), "duplicate open returns a result")
+	_check(bool(dupe_result.get("duplicate", false)), "owned catalog produces duplicate")
+	var expected_refund := PrizeRarity.duplicate_refund(str(dupe_result.get("rarity", "common")))
+	_check_eq(int(dupe_result.get("refund", -1)), expected_refund, "duplicate refund matches rarity")
+	_check_eq(Economy.coins(), coins_before_dupe + expected_refund, "duplicate refund adds J-coins without charging for the unlock")
+	_check_eq(PrizeManager.keys(), 0, "duplicate unlock still consumes the key")
+	_check(int(SaveManager.data.get("prize_vault", {}).get("duplicates", 0)) >= 1, "duplicate counter increments")
+
+	_restore_save_data(snapshot)
+
+
+func _test_prize_migration() -> void:
+	var snapshot := _snapshot_save_data()
+	SaveManager.data = SaveManager.default_data()
+	SaveManager.data["version"] = 1
+	SaveManager.data["coins"] = 0
+	SaveManager.data["unlocks"] = {
+		"themes": ["ivory", "jade", "bronze"],
+		"backgrounds": ["warm", "bamboo", "dusk"],
+	}
+	SaveManager.data["equipped"] = {
+		"theme": "jade",
+		"background": "dusk",
+	}
+	SaveManager.data["prize_vault"] = {
+		"keys": 0,
+		"free_keys": 0,
+		"free_boxes": 0,
+		"opens": 0,
+		"duplicates": 0,
+		"pity": {"rare": 0, "epic": 0, "legendary": 0},
+		"migration_v2_done": false,
+	}
+	SaveManager.save_game()
+
+	PrizeManager.migrate_boutique()
+
+	_check_eq(PrizeManager.keys(), 2, "legacy value converts to two complimentary keys")
+	_check_eq(PrizeManager.free_keys(), 2, "legacy value is deposited as free keys")
+	_check_eq(Economy.coins(), 1000, "legacy remainder becomes J-coins")
+	_check(Economy.owns_theme("ivory"), "starter ivory kept after migration")
+	_check(Economy.owns_background("warm"), "starter warm kept after migration")
+	_check(not Economy.owns_theme("jade"), "legacy jade is no longer directly owned")
+	_check(not Economy.owns_theme("bronze"), "legacy bronze is no longer directly owned")
+	_check(not Economy.owns_background("bamboo"), "legacy bamboo is no longer directly owned")
+	_check(not Economy.owns_background("dusk"), "legacy dusk is no longer directly owned")
+	_check_eq(Economy.equipped_theme_id(), "ivory", "migration resets equipped theme")
+	_check_eq(Economy.equipped_background_id(), "warm", "migration resets equipped background")
+	_check(bool(SaveManager.data.get("prize_vault", {}).get("migration_v2_done", false)), "migration marks vault as migrated")
+	_check("key" in SaveManager.load_warning.to_lower(), "migration sets a key-themed player-facing warning")
+
+	# Running migration again should not grant more keys/coins.
+	var coins_after := Economy.coins()
+	var keys_after := PrizeManager.keys()
+	PrizeManager.migrate_boutique()
+	_check_eq(Economy.coins(), coins_after, "migration does not repeat coin refund")
+	_check_eq(PrizeManager.keys(), keys_after, "migration does not repeat free keys")
+
+	_restore_save_data(snapshot)
 
 
 func _test_match_rules() -> void:

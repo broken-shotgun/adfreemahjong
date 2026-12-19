@@ -1,18 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-    <defs>
-      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#1d6b58"/>
-        <stop offset="1" stop-color="#0b2a23"/>
-      </linearGradient>
-    </defs>
-    <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-    <rect x="92" y="66" width="328" height="404" rx="54" fill="#071e18" opacity="0.55"/>
-    <rect x="84" y="54" width="328" height="404" rx="54" fill="#efe3c8"/>
-    <rect x="84" y="54" width="328" height="404" rx="54" fill="none" stroke="#1d6b58" stroke-width="14"/>
-    <rect x="126" y="96" width="244" height="320" rx="28" fill="#fcf6e8"/>
-    <circle cx="248" cy="238" r="72" fill="none" stroke="#b23a3a" stroke-width="18"/>
-    <circle cx="248" cy="238" r="28" fill="#b23a3a"/>
-    <path d="M 164 340 C 204 288 236 288 250 338 C 264 288 296 288 336 340" fill="none" stroke="#1d6b58" stroke-width="16" stroke-linecap="round"/>
-    <circle cx="198" cy="138" r="11" fill="#d7a94b"/>
-    <circle cx="298" cy="138" r="11" fill="#d7a94b"/>
-    </svg>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a0713"/>
+      <stop offset="0.55" stop-color="#0b0812"/>
+      <stop offset="1" stop-color="#1a0a24"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd75e"/>
+      <stop offset="0.5" stop-color="#c69c3a"/>
+      <stop offset="1" stop-color="#f4e3b2"/>
+    </linearGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff6df"/>
+      <stop offset="1" stop-color="#e8d7b4"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.42" r="0.58">
+      <stop offset="0" stop-color="#ffd75e" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffd75e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="236" r="208" fill="url(#halo)"/>
+  <circle cx="256" cy="236" r="198" fill="none" stroke="url(#gold)" stroke-width="8" opacity="0.75"/>
+  <circle cx="256" cy="236" r="178" fill="none" stroke="#a30f27" stroke-width="4" stroke-dasharray="18 14" opacity="0.85"/>
+  <rect x="112" y="92" width="288" height="328" rx="34" fill="#05030a" opacity="0.6" transform="translate(0 14)"/>
+  <rect x="104" y="78" width="288" height="328" rx="34" fill="url(#gold)"/>
+  <rect x="116" y="90" width="264" height="304" rx="26" fill="url(#tile)"/>
+  <rect x="116" y="90" width="264" height="304" rx="26" fill="none" stroke="#a30f27" stroke-width="6" opacity="0.75"/>
+  <circle cx="248" cy="214" r="72" fill="none" stroke="url(#gold)" stroke-width="16"/>
+  <circle cx="248" cy="214" r="28" fill="#a30f27"/>
+  <path d="M 160 322 C 204 268 236 268 250 320 C 264 268 296 268 340 322" fill="none" stroke="#a30f27" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="188" cy="132" r="11" fill="#ffd75e"/>
+  <circle cx="308" cy="132" r="11" fill="#ffd75e"/>
+  <path d="M 256 38 L 268 70 L 300 70 L 274 90 L 284 122 L 256 102 L 228 122 L 238 90 L 212 70 L 244 70 Z" fill="url(#gold)"/>
+</svg>

@@ -3,7 +3,8 @@ extends Node
 const MAIN_MENU := "res://scenes/main_menu.tscn"
 const LEVEL_SELECT := "res://scenes/level_select.tscn"
 const GAME_BOARD := "res://scenes/game_board.tscn"
-const STORE := "res://scenes/store.tscn"
+const PRIZE_UNBOXING := "res://scenes/prize_unboxing.tscn"
+const VAULT := "res://scenes/vault.tscn"
 const SETTINGS := "res://scenes/settings.tscn"
 const COMBO_CODEX := "res://scenes/combo_codex.tscn"
 
@@ -16,7 +17,7 @@ func _ready() -> void:
 	layer.layer = 100
 	add_child(layer)
 	_overlay = ColorRect.new()
-	_overlay.color = Color(0.035, 0.075, 0.06, 1.0)
+	_overlay.color = Color(0.043, 0.031, 0.071, 1.0)
 	_overlay.modulate = Color(1, 1, 1, 0)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -54,8 +55,12 @@ func goto_level_select() -> void:
 	goto(LEVEL_SELECT)
 
 
-func goto_store() -> void:
-	goto(STORE)
+func goto_prize_unboxing() -> void:
+	goto(PRIZE_UNBOXING)
+
+
+func goto_vault() -> void:
+	goto(VAULT)
 
 
 func goto_settings() -> void:

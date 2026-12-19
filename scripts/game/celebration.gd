@@ -46,9 +46,14 @@ func celebrate(result: Dictionary, global_center: Vector2, board: Control) -> vo
 
 	var flash_color := UI.GOLD_LIGHT
 	if not defs.is_empty():
-		flash_color = ComboDefs.tier_color(int(defs[0].get("tier", 1)))
-	if golden > 0 or scatter > 0:
+		flash_color = ComboDefs.color(str(defs[0].get("id", "")))
+		if flash_color == Color.WHITE:
+			flash_color = ComboDefs.tier_color(int(defs[0].get("tier", 1)))
+		flash_color = flash_color.lerp(UI.GOLD_LIGHT, 0.18)
+	if golden > 0:
 		flash_color = UI.GOLD_LIGHT
+	elif scatter > 0:
+		flash_color = Color("#3d7bff")
 
 	var bonus_points := int(result.get("combo_points", 0))
 	var chain := int(result.get("chain", 0))
@@ -95,7 +100,7 @@ func celebrate(result: Dictionary, global_center: Vector2, board: Control) -> vo
 		if coins > 0:
 			var burst := clampi(5 + shown * 4 + golden * 3 + scatter * 4, 5, 26)
 			_coin_burst(center, burst, coins)
-			_float_text("+%s" % UI.format_number(coins), UI.GOLD_LIGHT, center + Vector2(0, 48.0), 34)
+			_float_text("+%s" % UI.format_number(coins), Color("#ffd75e"), center + Vector2(0, 48.0), 34)
 		elif golden > 0 or scatter > 0:
 			_coin_burst(center, 8 + golden * 3 + scatter * 4, 0)
 
@@ -170,9 +175,10 @@ func clear_transient() -> void:
 func bonus_spin(amount: int, spins: int, global_center: Vector2, board: Control) -> void:
 	var center := get_global_transform().affine_inverse() * global_center
 	var label := "BONUS SPIN x%d" % spins if spins > 1 else "BONUS SPIN"
-	_banner(label, UI.GOLD_LIGHT, center + Vector2(0, -64), 3)
-	_banner("+%s" % UI.format_number(amount), UI.GOLD, center + Vector2(0, 16), 4)
-	flash(UI.GOLD_LIGHT, 0.34, 0.4)
+	_banner(label, Color("#f4e3b2"), center + Vector2(0, -64), 3)
+	_banner("+%s" % UI.format_number(amount), UI.GOLD_LIGHT, center + Vector2(0, 16), 4)
+	flash(Color("#ff61ad"), 0.18, 0.35)
+	flash(UI.GOLD_LIGHT, 0.26, 0.4)
 	if not AppSettings.reduce_motion:
 		_coin_shower(22)
 	shake_board(board)
@@ -273,9 +279,10 @@ func _palette_for(combo_id: String) -> String:
 
 
 func _jackpot(amount: int, center: Vector2, board: Control) -> void:
-	flash(UI.GOLD_LIGHT, 0.5, 0.6)
-	_banner("JACKPOT!", UI.GOLD_LIGHT, center + Vector2(0, -70), 4)
-	_banner("+%s COINS" % UI.format_number(amount), UI.GOLD, center + Vector2(0, 4), 3)
+	flash(Color("#a30f27"), 0.24, 0.5)
+	flash(UI.GOLD_LIGHT, 0.45, 0.6)
+	_banner("JACKPOT!", Color("#ffd75e"), center + Vector2(0, -70), 4)
+	_banner("+%s COINS" % UI.format_number(amount), Color("#f4e3b2"), center + Vector2(0, 4), 3)
 	_coin_shower(36)
 	shake_board(board)
 
@@ -336,13 +343,15 @@ func _float_text(text: String, color: Color, center: Vector2, font_size: int) ->
 func _coin_burst(center: Vector2, count: int, amount: int) -> void:
 	if AppSettings.reduce_motion:
 		if amount > 0:
-			_float_text("+%d" % amount, UI.GOLD_LIGHT, center + Vector2(0, 70), 30)
+			_float_text("+%d" % amount, Color("#ffd75e"), center + Vector2(0, 70), 30)
 		return
+	var accents := [Color("#ffd75e"), Color("#f4e3b2"), Color("#ff61ad"), Color("#3d7bff"), Color("#a855f7")]
 	for i in range(count):
 		var coin := UI.icon("res://assets/ui/icon_coin.svg", 30)
 		coin.size = Vector2(30, 30)
 		coin.position = center - Vector2(15, 15)
 		coin.z_index = 12
+		coin.modulate = accents[i % accents.size()] if i % 4 == 0 else Color("#ffd75e")
 		add_child(coin)
 		var angle := randf_range(-PI * 0.95, -PI * 0.05)
 		var distance := randf_range(70.0, 190.0)
@@ -359,11 +368,13 @@ func _coin_burst(center: Vector2, count: int, amount: int) -> void:
 func _coin_shower(count: int) -> void:
 	if AppSettings.reduce_motion:
 		return
+	var accents := [Color("#ffd75e"), Color("#f4e3b2"), Color("#a30f27"), Color("#3d7bff"), Color("#a855f7"), Color("#ff61ad")]
 	for i in range(count):
 		var coin := UI.icon("res://assets/ui/icon_coin.svg", 34)
 		coin.size = Vector2(34, 34)
 		coin.position = Vector2(randf_range(0.0, size.x - 34.0), -40.0)
 		coin.z_index = 12
+		coin.modulate = accents[i % accents.size()]
 		add_child(coin)
 		var tween := coin.create_tween()
 		tween.set_parallel(true)

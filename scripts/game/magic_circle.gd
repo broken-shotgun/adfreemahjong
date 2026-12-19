@@ -42,7 +42,10 @@ func configure(combo_id: String, tier: int, power: float, hold: float = 0.85, of
 	_color = ComboDefs.color(combo_id)
 	if _color == Color.WHITE:
 		_color = ComboDefs.tier_color(tier)
-	_hot = _color.lightened(0.55)
+	# Vegas retint: keep combo identity but bias toward gold/violet/sapphire.
+	var casino := Color("#ffd75e") if tier >= 4 else (Color("#a855f7") if tier >= 3 else Color("#3d7bff"))
+	_color = _color.lerp(casino, 0.45)
+	_hot = _color.lerp(Color("#f4e3b2"), 0.55)
 	_rune_count = clampi(18 + tier * 4 + int(power * 6.0), 18, 40)
 	_rotation_speed = 0.0 if AppSettings.reduce_motion else 0.05 + float(tier) * 0.012
 	_intensity = 2.0 + power * 0.7 + float(tier) * 0.12

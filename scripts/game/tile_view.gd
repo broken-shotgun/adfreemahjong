@@ -3,7 +3,7 @@ extends Control
 
 signal pressed(tile: MahjongTile)
 
-const MATCH_GLOW := Color(0.46, 0.95, 0.78)
+const MATCH_GLOW := Color(0.32, 0.56, 1.0) # sapphire hint accent
 
 var tile: MahjongTile
 
@@ -66,7 +66,7 @@ func setup(value: MahjongTile, base_texture: Texture2D, theme_id: String = "ivor
 
 	if tile.bonus == "gold" or tile.bonus == "scatter":
 		_bonus_tint = ColorRect.new()
-		_bonus_tint.color = Color(1.0, 0.82, 0.29, 0.28) if tile.bonus == "gold" else Color(0.38, 0.9, 0.86, 0.24)
+		_bonus_tint.color = Color(1.0, 0.84, 0.36, 0.30) if tile.bonus == "gold" else Color(0.24, 0.48, 1.0, 0.22)
 		_bonus_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_bonus_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_bonus_tint)
@@ -168,8 +168,10 @@ func _refresh_glow() -> void:
 
 
 func _glow_color() -> Color:
-	if _selected or _hint:
+	if _selected:
 		return UI.GOLD_LIGHT
+	if _hint:
+		return Color("#f4e3b2")
 	if _match_hint:
 		return MATCH_GLOW
 	return UI.GOLD_LIGHT

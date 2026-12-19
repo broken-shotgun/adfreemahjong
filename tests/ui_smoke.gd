@@ -15,13 +15,16 @@ func _ready() -> void:
 	await _audit("res://scenes/main_menu.tscn", "main menu")
 	await _audit("res://scenes/level_select.tscn", "level select")
 	await _audit("res://scenes/game_board.tscn", "game board", 1)
-	await _audit("res://scenes/store.tscn", "store")
+	await _audit("res://scenes/prize_unboxing.tscn", "prize unboxing")
+	await _audit("res://scenes/vault.tscn", "vault")
 	await _audit("res://scenes/settings.tscn", "settings")
 	await _audit("res://scenes/combo_codex.tscn", "combo codex")
 	await _audit_all_levels()
 
-	await _test_store_tabs()
-	await _test_store_purchase()
+	await _test_vault_tabs_and_filters()
+	await _test_prize_unboxing_flow()
+	await _test_vault_equip()
+	await _test_reduced_motion_reveal()
 	await _test_fire_effects()
 	await _test_gameplay()
 	await _test_level_completion()
@@ -67,56 +70,222 @@ func _audit_all_levels() -> void:
 	print("AUDITED all levels")
 
 
-func _test_store_tabs() -> void:
-	vp = _make_viewport()
-	var store: Node = load("res://scenes/store.tscn").instantiate()
-	vp.add_child(store)
-	await _settle()
-	var grid: GridContainer = store.grid
-	_check(grid != null, "store grid exists")
-	_check(grid != null and grid.get_child_count() == StoreCatalog.themes().size(), "store shows every tile set")
-	store._switch_tab("backgrounds")
-	await _settle()
-	_check(grid != null and grid.get_child_count() == StoreCatalog.backgrounds().size(), "store shows every backdrop")
-	store._switch_tab("themes")
-	await _settle()
-	_check(grid != null and grid.get_child_count() == StoreCatalog.themes().size(), "store returns to tile sets")
-	await _free_viewport()
+func _snapshot_save_data() -> Dictionary:
+	return SaveManager.data.duplicate(true)
 
 
-func _test_store_purchase() -> void:
-	SaveManager.data["coins"] = 0
-	SaveManager.data["unlocks"] = {"themes": ["ivory"], "backgrounds": ["warm"]}
-	SaveManager.data["equipped"] = {"theme": "ivory", "background": "warm"}
+func _restore_save_data(snapshot: Dictionary) -> void:
+	SaveManager.data = snapshot.duplicate(true)
 	SaveManager.save_game()
+
+
+func _reset_prize_ui_state() -> void:
+	SaveManager.data["coins"] = 0
+	SaveManager.data["unlocks"] = {
+		"themes": ["ivory"],
+		"backgrounds": ["warm"],
+	}
+	SaveManager.data["equipped"] = {
+		"theme": "ivory",
+		"background": "warm",
+	}
+	SaveManager.data["prize_vault"] = {
+		"keys": 0,
+		"free_keys": 0,
+		"free_boxes": 0,
+		"opens": 0,
+		"duplicates": 0,
+		"pity": {"rare": 0, "epic": 0, "legendary": 0},
+		"migration_v2_done": true,
+	}
+	SaveManager.data["version"] = 2
+	SaveManager.save_game()
+
+
+func _test_vault_tabs_and_filters() -> void:
+	var snapshot := _snapshot_save_data()
+	_reset_prize_ui_state()
 	vp = _make_viewport()
-	Economy.add_coins(6000)
-	var opening_coins := Economy.coins()
-	var store: Node = load("res://scenes/store.tscn").instantiate()
-	vp.add_child(store)
+	var vault: Node = load("res://scenes/vault.tscn").instantiate()
+	vp.add_child(vault)
 	await _settle()
 
-	var theme_button := _find_button(store, UI.format_number(1200))
-	_check(theme_button != null, "store offers a locked tile set")
-	if theme_button != null:
-		theme_button.pressed.emit()
-		await _settle()
-		_check(Economy.owns_theme("jade"), "store purchase unlocks a tile set")
-		_check(Economy.equipped_theme_id() == "jade", "store purchase equips a tile set")
-		_check(Economy.coins() == opening_coins - 1200, "store purchase deducts J-coins")
+	var grid: GridContainer = vault.grid
+	_check(grid != null, "vault grid exists")
+	_check(grid != null and grid.get_child_count() == PrizeCatalog.themes().size(), "vault starts on tile sets and shows every tile set")
+	_check(str(vault._tab) == "tileset", "vault starts on the tileset tab")
 
-	store._switch_tab("backgrounds")
+	vault._switch_tab("background")
 	await _settle()
-	var background_button := _find_button(store, UI.format_number(800))
-	_check(background_button != null, "store offers a locked backdrop")
-	if background_button != null:
-		background_button.pressed.emit()
-		await _settle()
-		_check(Economy.owns_background("bamboo"), "store purchase unlocks a backdrop")
-		_check(Economy.equipped_background_id() == "bamboo", "store purchase equips a backdrop")
-		_check(Economy.coins() == opening_coins - 1200 - 800, "backdrop purchase deducts J-coins")
-		_check(store._background.texture.resource_path == StoreCatalog.background_texture_path("bamboo"), "backdrop purchase updates the store background")
+	_check(grid != null and grid.get_child_count() == PrizeCatalog.backgrounds().size(), "vault shows every backdrop")
+
+	vault._switch_filter("legendary")
+	await _settle()
+	var legendary_backgrounds := 0
+	for item in PrizeCatalog.backgrounds():
+		if str(item.get("rarity", "")) == "legendary":
+			legendary_backgrounds += 1
+	_check(grid != null and grid.get_child_count() == legendary_backgrounds, "vault legendary filter reduces backdrop grid")
+
+	vault._switch_filter("all")
+	await _settle()
+	vault._switch_tab("tileset")
+	await _settle()
+	_check(grid != null and grid.get_child_count() == PrizeCatalog.themes().size(), "vault returns to full tile set grid")
+
+	var selected: Dictionary = {}
+	for item in PrizeCatalog.themes():
+		if str(item.get("id", "")) != "ivory":
+			selected = item
+			break
+	if selected.is_empty() and not PrizeCatalog.themes().is_empty():
+		selected = PrizeCatalog.themes()[0]
+	vault._select_prize(selected)
+	await _settle()
+	_check(str(vault._selected.get("id", "")) == str(selected.get("id", "")), "selecting a vault card updates selected prize")
+	_check(vault.detail_name != null and vault.detail_name.text == str(selected.get("name", "")), "selecting a vault card updates detail name")
+	_check(vault.detail_desc != null and vault.detail_desc.text == str(selected.get("description", "")), "selecting a vault card updates detail description")
+
 	await _free_viewport()
+	_restore_save_data(snapshot)
+
+
+func _test_prize_unboxing_flow() -> void:
+	var snapshot := _snapshot_save_data()
+	_reset_prize_ui_state()
+	SaveManager.data["coins"] = 3000
+	SaveManager.save_game()
+	PrizeManager.set_seed(20261219)
+
+	vp = _make_viewport()
+	var screen: Node = load("res://scenes/prize_unboxing.tscn").instantiate()
+	vp.add_child(screen)
+	await _settle()
+
+	_check(screen.coin_label != null, "prize screen shows coin label")
+	_check(screen.key_label != null, "prize screen shows key label")
+	_check(screen.buy_one_key != null, "prize screen exposes buy one key button")
+	_check(screen.buy_five_keys != null, "prize screen exposes buy five keys button")
+	_check(screen.unlock_one != null, "prize screen exposes unlock one box button")
+	_check(screen.unlock_five != null, "prize screen exposes unlock five boxes button")
+
+	var coins_before := Economy.coins()
+	screen._buy_keys(1)
+	await _settle()
+	_check_eq(Economy.coins(), coins_before - 1500, "buying a key spends J-coins")
+	_check_eq(PrizeManager.keys(), 1, "buying a key adds a key")
+
+	var opens_before := int(SaveManager.data.get("prize_vault", {}).get("opens", 0))
+	var keys_before_unlock := PrizeManager.keys()
+	var coins_before_unlock := Economy.coins()
+	screen._unlock_boxes(1)
+	await _settle()
+	await _settle()
+
+	_check_eq(int(SaveManager.data.get("prize_vault", {}).get("opens", 0)), opens_before + 1, "unlocking one box records one open")
+	_check_eq(PrizeManager.keys(), keys_before_unlock - 1, "unlocking one box consumes a key")
+	_check_eq(Economy.coins(), coins_before_unlock, "unlocking a box does not spend extra J-coins")
+
+	var owned_or_refunded := false
+	for item in PrizeCatalog.all():
+		var id := str(item.get("id", ""))
+		if PrizeCatalog.is_starter(id):
+			continue
+		if PrizeManager.owns(id):
+			owned_or_refunded = true
+			break
+	if not owned_or_refunded:
+		owned_or_refunded = int(SaveManager.data.get("prize_vault", {}).get("duplicates", 0)) > 0
+	_check(owned_or_refunded, "unlocking a box yields an owned prize or a duplicate refund")
+
+	_close_all_modals(screen)
+	await _settle()
+	await _free_viewport()
+	_restore_save_data(snapshot)
+
+
+func _test_vault_equip() -> void:
+	var snapshot := _snapshot_save_data()
+	_reset_prize_ui_state()
+	var owned_theme := PrizeCatalog.find_theme("jade")
+	if owned_theme.is_empty():
+		owned_theme = PrizeCatalog.themes()[1]
+	Economy.unlock_prize(str(owned_theme["id"]))
+	var owned_background := PrizeCatalog.find_background("bamboo")
+	if owned_background.is_empty():
+		owned_background = PrizeCatalog.backgrounds()[1]
+	Economy.unlock_prize(str(owned_background["id"]))
+	SaveManager.save_game()
+
+	vp = _make_viewport()
+	var vault: Node = load("res://scenes/vault.tscn").instantiate()
+	vp.add_child(vault)
+	await _settle()
+
+	vault._switch_tab("tileset")
+	await _settle()
+	vault._select_prize(owned_theme)
+	await _settle()
+	vault._equip_selected()
+	await _settle()
+	_check_eq(Economy.equipped_theme_id(), str(owned_theme["id"]), "vault equips an owned tile set")
+
+	vault._switch_tab("background")
+	await _settle()
+	vault._select_prize(owned_background)
+	await _settle()
+	vault._equip_selected()
+	await _settle()
+	_check_eq(Economy.equipped_background_id(), str(owned_background["id"]), "vault equips an owned backdrop")
+
+	await _free_viewport()
+	_restore_save_data(snapshot)
+
+
+func _test_reduced_motion_reveal() -> void:
+	var snapshot := _snapshot_save_data()
+	_reset_prize_ui_state()
+	var motion_before := AppSettings.reduce_motion
+	AppSettings.set_reduce_motion(true)
+
+	vp = _make_viewport()
+	var screen: Node = load("res://scenes/prize_unboxing.tscn").instantiate()
+	vp.add_child(screen)
+	await _settle()
+
+	var result := {
+		"id": "royalflush",
+		"name": "Royal Flush",
+		"description": "A legendary gold-and-violet exhibition set.",
+		"category": "tileset",
+		"rarity": "legendary",
+		"asset_path": "res://assets/tiles/tile_base_royalflush.svg",
+		"duplicate": false,
+		"refund": 0,
+		"used_free_key": true,
+		"keys_remaining": 0,
+	}
+	# Start reveal without awaiting its button-close lifecycle; inspect modal after a frame.
+	var reveal_task := screen._show_reveal(result)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var modal := _find_modal_layer(screen)
+	_check(modal != null, "reduced-motion reveal opens a modal")
+	if modal != null:
+		var labels := _all_label_text(modal)
+		_check("Royal Flush" in labels, "reduced-motion reveal shows prize name")
+		_check(("PRIZE UNLOCKED" in labels) or ("DUPLICATE REFUND" in labels), "reduced-motion reveal shows result heading")
+	_close_all_modals(screen)
+	await _settle()
+	if reveal_task is GDScriptFunctionState:
+		# Let the awaiting reveal coroutine observe closure on next frames.
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+	await _free_viewport()
+	AppSettings.set_reduce_motion(motion_before)
+	_restore_save_data(snapshot)
 
 
 func _find_button(root: Node, text: String) -> Button:
@@ -127,6 +296,31 @@ func _find_button(root: Node, text: String) -> Button:
 		if found != null:
 			return found
 	return null
+
+
+func _find_modal_layer(root: Node) -> Control:
+	if root is Control and root.name == "ModalLayer":
+		return root as Control
+	for child in root.get_children():
+		var found := _find_modal_layer(child)
+		if found != null:
+			return found
+	return null
+
+
+func _close_all_modals(root: Node) -> void:
+	var layers: Array = []
+	_collect_modal_layers(root, layers)
+	for layer in layers:
+		if is_instance_valid(layer):
+			layer.queue_free()
+
+
+func _collect_modal_layers(node: Node, out: Array) -> void:
+	if node is Control and node.name == "ModalLayer":
+		out.append(node)
+	for child in node.get_children():
+		_collect_modal_layers(child, out)
 
 
 func _test_fire_effects() -> void:

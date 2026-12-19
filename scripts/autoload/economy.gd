@@ -90,49 +90,37 @@ func owns_background(background_id: String) -> bool:
 	return background_id in owned_backgrounds()
 
 
-func buy_theme(theme_id: String) -> bool:
-	var theme := StoreCatalog.find_theme(theme_id)
-	if theme.is_empty():
+func unlock_prize(prize_id: String) -> bool:
+	var item := PrizeCatalog.find(prize_id)
+	if item.is_empty():
 		return false
-	if owns_theme(theme_id):
-		equip_theme(theme_id)
-		return true
-	var price := int(theme["price"])
-	if not spend(price):
-		return false
+	var key := "themes" if str(item["category"]) == "tileset" else "backgrounds"
 	var unlocks: Dictionary = SaveManager.data.get("unlocks", {})
-	var themes: Array = unlocks.get("themes", [])
-	if not theme_id in themes:
-		themes.append(theme_id)
-	unlocks["themes"] = themes
+	var owned: Array = unlocks.get(key, [])
+	if prize_id in owned:
+		return false
+	owned.append(prize_id)
+	unlocks[key] = owned
 	SaveManager.data["unlocks"] = unlocks
-	SaveManager.data["equipped"]["theme"] = theme_id
 	SaveManager.save_game()
-	coins_changed.emit(coins())
 	cosmetics_changed.emit()
 	return true
 
 
+func buy_theme(theme_id: String) -> bool:
+	# Direct purchases were removed with the Boutique. Kept for compatibility:
+	# an owned theme can still be equipped through this entry point.
+	if not owns_theme(theme_id):
+		return false
+	equip_theme(theme_id)
+	return true
+
+
 func buy_background(background_id: String) -> bool:
-	var background := StoreCatalog.find_background(background_id)
-	if background.is_empty():
+	# Direct purchases were removed with the Boutique. Kept for compatibility.
+	if not owns_background(background_id):
 		return false
-	if owns_background(background_id):
-		equip_background(background_id)
-		return true
-	var price := int(background["price"])
-	if not spend(price):
-		return false
-	var unlocks: Dictionary = SaveManager.data.get("unlocks", {})
-	var backgrounds: Array = unlocks.get("backgrounds", [])
-	if not background_id in backgrounds:
-		backgrounds.append(background_id)
-	unlocks["backgrounds"] = backgrounds
-	SaveManager.data["unlocks"] = unlocks
-	SaveManager.data["equipped"]["background"] = background_id
-	SaveManager.save_game()
-	coins_changed.emit(coins())
-	cosmetics_changed.emit()
+	equip_background(background_id)
 	return true
 
 

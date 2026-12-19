@@ -36,15 +36,17 @@ func open(power: float, tint: Color = Color(0.55, 0.25, 1.0)) -> void:
 	visible = true
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
-	var outer := tint.darkened(0.25)
-	var inner := tint.lightened(0.3)
+	# Vegas retint: violet/sapphire portal with a warm gold rim bias.
+	var casino_tint := tint.lerp(Color("#a855f7"), 0.35).lerp(Color("#3d7bff"), 0.15)
+	var outer := casino_tint.darkened(0.25)
+	var inner := casino_tint.lerp(Color("#ffd75e"), 0.25).lightened(0.28)
 	if outer == Color.WHITE:
-		outer = Color(0.32, 0.08, 0.55)
+		outer = Color("#2a0713")
 	if _material != null:
 		var strength := minf(power, 2.0)
 		_material.set_shader_parameter("color_outer", outer)
 		_material.set_shader_parameter("color_inner", inner)
-		_material.set_shader_parameter("core_color", Color(0.01, 0.0, 0.035))
+		_material.set_shader_parameter("core_color", Color("#0b0812"))
 		_material.set_shader_parameter("arms", int(5.0 + strength * 2.0))
 		_material.set_shader_parameter("twist", 0.45 + strength * 0.18)
 		_material.set_shader_parameter("flow_speed", 0.0 if AppSettings.reduce_motion else 0.55 + strength * 0.22)

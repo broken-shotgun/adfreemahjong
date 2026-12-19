@@ -10,12 +10,12 @@ config_version=5
 
 [application]
 
-config/name="Ad Free Mahjong"
-config/description="A calm, ad-free mahjong solitaire game."
-config/version="0.3.1"
+config/name="Mahjong Jackpot Solitaire"
+config/description="Ad-free mahjong solitaire with jackpot combos, prize boxes, and a vault."
+config/version="0.4.0"
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-boot_splash/bg_color=Color(0.071, 0.165, 0.137, 1)
+boot_splash/bg_color=Color(0.043, 0.031, 0.071, 1)
 boot_splash/show_image=false
 config/icon="res://icon.svg"
 
@@ -24,6 +24,7 @@ config/icon="res://icon.svg"
 SaveManager="*res://scripts/autoload/save_manager.gd"
 AppSettings="*res://scripts/autoload/app_settings.gd"
 Economy="*res://scripts/autoload/economy.gd"
+PrizeManager="*res://scripts/autoload/prize_manager.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
 SceneRouter="*res://scripts/autoload/scene_router.gd"
@@ -47,4 +48,4 @@ theme/default_font_multichannel_signed_distance_field=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.071, 0.165, 0.137, 1)
+environment/defaults/default_clear_color=Color(0.043, 0.031, 0.071, 1)

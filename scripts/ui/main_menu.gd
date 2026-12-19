@@ -16,7 +16,7 @@ func _ready() -> void:
 	_build_hero(center)
 	_build_actions(center)
 
-	var footer := UI.label("NO ADS · NO PURCHASES · NO TIMERS", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	var footer := UI.label("NO ADS · NO PURCHASES · NO REAL-MONEY GAMBLING", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	col.add_child(footer)
 
 	Economy.coins_changed.connect(_on_coins_changed)
@@ -31,7 +31,7 @@ func _ready() -> void:
 func _build_top(col: VBoxContainer) -> void:
 	var bar := UI.hbox(14)
 	col.add_child(bar)
-	bar.add_child(UI.label("JADE MAHJONG", "H2Label"))
+	bar.add_child(UI.label("MAHJONG JACKPOT SOLITAIRE", "H2Label"))
 	bar.add_child(UI.hspacer())
 	var pill := UI.coin_pill()
 	coin_label = pill["label"]
@@ -48,9 +48,10 @@ func _build_hero(center: VBoxContainer) -> void:
 	tiles.add_child(UI.tile_art_rotated(Economy.equipped_theme_id(), "wind_e", 82, 7.0))
 	center.add_child(tiles)
 
-	var title := UI.label("Jade Mahjong", "WordmarkLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
+	var title := UI.label("MAHJONG JACKPOT", "WordmarkLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
+	UI.apply_jackpot_shader(title)
 	center.add_child(title)
-	center.add_child(UI.label("A calm tile-matching journey", "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	center.add_child(UI.label("SOLITAIRE · VEGAS-STYLE TILE MATCHING", "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER))
 
 	var cleared := _cleared_count()
 	var progress_text := "Your first arrangement awaits."
@@ -85,9 +86,13 @@ func _build_actions(center: VBoxContainer) -> void:
 		play.pressed.connect(func() -> void: SceneRouter.goto_level_select())
 		actions.add_child(play)
 
-	var store := UI.button("Boutique", "res://assets/ui/icon_store.svg", "GhostButton", 84)
-	store.pressed.connect(func() -> void: SceneRouter.goto_store())
-	actions.add_child(store)
+	var boxes := UI.button("Prize Boxes", "res://assets/ui/icon_store.svg", "PrimaryButton", 88)
+	boxes.pressed.connect(func() -> void: SceneRouter.goto_prize_unboxing())
+	actions.add_child(boxes)
+
+	var vault := UI.button("The Vault", "res://assets/ui/icon_gold.svg", "SecondaryButton", 84)
+	vault.pressed.connect(func() -> void: SceneRouter.goto_vault())
+	actions.add_child(vault)
 
 	var codex := UI.button("Combo Codex", "res://assets/ui/icon_combo.svg", "GhostButton", 84)
 	codex.pressed.connect(func() -> void: SceneRouter.goto_combo_codex())

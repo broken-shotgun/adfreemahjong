@@ -2,7 +2,7 @@ extends Node
 
 signal data_changed
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const SAVE_PATH := "user://save.json"
 const BACKUP_PATH := "user://save.bak.json"
 const TEMP_PATH := "user://save.tmp.json"
@@ -26,6 +26,19 @@ func default_data() -> Dictionary:
 		"equipped": {
 			"theme": "ivory",
 			"background": "warm",
+		},
+		"prize_vault": {
+			"keys": 0,
+			"free_keys": 0,
+			"free_boxes": 0,
+			"opens": 0,
+			"duplicates": 0,
+			"pity": {
+				"rare": 0,
+				"epic": 0,
+				"legendary": 0,
+			},
+			"migration_v2_done": false,
 		},
 		"progress": {
 			"highest_unlocked": 1,
@@ -221,10 +234,13 @@ func reset_progress() -> void:
 
 
 func _migrate() -> void:
-	# Version 1 is the initial schema. Future migrations go here.
+	# Version 1 was the original boutique schema. PrizeManager performs the
+	# one-time refund conversion after all autoloads are ready.
 	var version := int(data.get("version", 0))
 	if version < 1:
 		data["version"] = 1
+	if version < 2:
+		data["version"] = 2
 
 
 func _merge(defaults: Variant, loaded: Variant) -> Variant:

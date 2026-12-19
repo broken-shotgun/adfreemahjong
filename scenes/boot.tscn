@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://dy6i7mliccp0m"]
 
-[ext_resource type="Script" path="res://scripts/ui/boot.gd" id="1_boot"]
+[ext_resource type="Script" uid="uid://dgyrd7u18bpx1" path="res://scripts/ui/boot.gd" id="1_boot"]
 
-[node name="Boot" type="Control"]
+[node name="Boot" type="Control" unique_id=1019277526]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

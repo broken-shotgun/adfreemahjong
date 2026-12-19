@@ -1,8 +1,9 @@
 class_name MiniLayout
 extends Control
 
-const BASE_COLOR := Color(0.35, 0.62, 0.5)
-const TILE_COLOR := Color(0.84, 0.66, 0.29)
+const BASE_COLOR := Color("#0d5c43")
+const TILE_COLOR := Color("#f4e3b2")
+const EDGE_COLOR := Color("#c69c3a")
 const TEXTURE_SIZE := 256
 
 static var _texture_cache: Dictionary = {}
@@ -57,11 +58,14 @@ static func texture_for(value: LayoutData) -> Texture2D:
 			Vector2i(maxi(1, roundi(1.84 * unit)), maxi(1, roundi(1.52 * unit)))
 		)
 		var shadow := Rect2i(rect.position + Vector2i(0, maxi(1, roundi(unit * 0.3))), rect.size)
-		image.fill_rect(_clip(shadow), Color(0, 0, 0, 0.28))
-		var color := BASE_COLOR.lightened(minf(0.22, z * 0.07))
+		image.fill_rect(_clip(shadow), Color(0, 0, 0, 0.32))
+		var color := BASE_COLOR.lightened(minf(0.28, z * 0.08))
 		image.fill_rect(_clip(rect), color)
+		# champagne face hint + gold rail for a richer preview
+		image.fill_rect(_clip(Rect2i(rect.position + Vector2i(1, 1), Vector2i(maxi(1, rect.size.x - 2), maxi(1, rect.size.y - 2)))), color.lerp(TILE_COLOR, 0.18))
 		if z > 0:
-			image.fill_rect(_clip(Rect2i(rect.position, Vector2i(rect.size.x, 1))), TILE_COLOR)
+			image.fill_rect(_clip(Rect2i(rect.position, Vector2i(rect.size.x, maxi(1, roundi(unit * 0.12))))), EDGE_COLOR)
+			image.fill_rect(_clip(Rect2i(rect.position, Vector2i(1, rect.size.y))), EDGE_COLOR.darkened(0.2))
 	var texture := ImageTexture.create_from_image(image)
 	_texture_cache[value.id] = texture
 	return texture

@@ -170,8 +170,8 @@ func _build_data(content: VBoxContainer) -> void:
 
 func _build_about(content: VBoxContainer) -> void:
 	var section := _section(content, "About")
-	section.add_child(UI.label("Jade Mahjong", "H2Label"))
-	section.add_child(UI.label("A calm, ad-free mahjong solitaire game made with care.", "MutedLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
+	section.add_child(UI.label("Mahjong Jackpot Solitaire", "H2Label"))
+	section.add_child(UI.label("Ad-free mahjong solitaire with jackpot combos, prize boxes, and a vault. No real-money gambling.", "MutedLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	section.add_child(UI.label("No ads. No purchases. No tracking. Just tiles.", "GoldLabel"))
 	section.add_child(UI.label("Version %s" % str(ProjectSettings.get_setting("application/config/version", "0.1.0")), "TinyLabel"))
 
