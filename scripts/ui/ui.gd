@@ -78,6 +78,8 @@ static func _build_theme() -> Theme:
 	_button_variation(t, "PrimaryButton", GOLD, GOLD_LIGHT, Color(0.60, 0.46, 0.16), INK, Color(1.0, 0.88, 0.58, 0.8), 12, 32, 28, 18, true)
 	_button_variation(t, "SecondaryButton", Color(0.10, 0.055, 0.09), Color(0.17, 0.09, 0.13), Color(0.06, 0.03, 0.06), CREAM, Color(0.78, 0.61, 0.23, 0.55), 14, 32, 28, 18)
 	_button_variation(t, "GhostButton", TRANSPARENT, Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.13), CREAM, TRANSPARENT, 12, 30, 24, 14)
+	_button_variation(t, "CompactGhostButton", TRANSPARENT, Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.13), CREAM, TRANSPARENT, 12, 26, 14, 14)
+	_button_variation(t, "CompactPrimaryButton", GOLD, GOLD_LIGHT, Color(0.60, 0.46, 0.16), INK, Color(1.0, 0.88, 0.58, 0.8), 12, 26, 14, 14)
 	_button_variation(t, "DangerButton", Color(0.30, 0.025, 0.075), Color(0.45, 0.04, 0.11), Color(0.22, 0.015, 0.05), CREAM, Color(0.9, 0.25, 0.35, 0.55), 12, 32, 28, 18)
 	_button_variation(t, "CardButton", Color(0.055, 0.031, 0.063, 0.96), Color(0.10, 0.055, 0.10, 0.99), Color(0.035, 0.020, 0.045), CREAM, Color(0.78, 0.61, 0.23, 0.55), 12, 30, 18, 18)
 	_button_variation(t, "IconButton", Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.18), CREAM, Color(0.78, 0.61, 0.23, 0.25), 12, 30, 10, 10)
@@ -373,6 +375,7 @@ static func configure_scroll(scroll: ScrollContainer) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.follow_focus = true
+	scroll.scroll_deadzone = 12
 
 
 static func format_time(seconds: float) -> String:

@@ -12,6 +12,7 @@ var detail_badge: HBoxContainer
 var equip_button: Button
 
 var _background: TextureRect
+var _filters: GridContainer
 var _tab := "tileset"
 var _filter := "all"
 var _selected: Dictionary = {}
@@ -41,14 +42,17 @@ func _ready() -> void:
 	_add_tab_button(tabs, "tileset", "Tile Sets")
 	_add_tab_button(tabs, "background", "Backdrops")
 
-	var filters := UI.hbox(8, BoxContainer.ALIGNMENT_CENTER)
-	col.add_child(filters)
-	_add_filter_button(filters, "all", "All")
-	_add_filter_button(filters, "common", "Common")
-	_add_filter_button(filters, "uncommon", "Uncommon")
-	_add_filter_button(filters, "rare", "Rare")
-	_add_filter_button(filters, "epic", "Epic")
-	_add_filter_button(filters, "legendary", "Legendary")
+	_filters = GridContainer.new()
+	_filters.add_theme_constant_override("h_separation", 8)
+	_filters.add_theme_constant_override("v_separation", 8)
+	_filters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(_filters)
+	_add_filter_button(_filters, "all", "All")
+	_add_filter_button(_filters, "common", "Common")
+	_add_filter_button(_filters, "uncommon", "Uncommon")
+	_add_filter_button(_filters, "rare", "Rare")
+	_add_filter_button(_filters, "epic", "Epic")
+	_add_filter_button(_filters, "legendary", "Legendary")
 
 	var detail := UI.panel("VaultPanel")
 	detail.custom_minimum_size = Vector2(0, 300)
@@ -81,6 +85,7 @@ func _ready() -> void:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 16)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(grid)
 
 	Economy.cosmetics_changed.connect(_on_cosmetics_changed)
@@ -101,9 +106,9 @@ func _add_tab_button(row: HBoxContainer, key: String, text: String) -> void:
 	_tab_buttons[key] = button
 
 
-func _add_filter_button(row: HBoxContainer, key: String, text: String) -> void:
-	var button := UI.button(text, "", "PrimaryButton" if key == _filter else "GhostButton", 54)
-	button.custom_minimum_size.x = 158
+func _add_filter_button(row: GridContainer, key: String, text: String) -> void:
+	var button := UI.button(text, "", "CompactPrimaryButton" if key == _filter else "CompactGhostButton", 54)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(func() -> void: _switch_filter(key))
 	row.add_child(button)
 	_filter_buttons[key] = button
@@ -128,7 +133,7 @@ func _switch_filter(filter_id: String) -> void:
 	_filter = filter_id
 	for key in _filter_buttons.keys():
 		var button: Button = _filter_buttons[key]
-		button.theme_type_variation = "PrimaryButton" if key == _filter else "GhostButton"
+		button.theme_type_variation = "CompactPrimaryButton" if key == _filter else "CompactGhostButton"
 	AudioManager.play_ui_click()
 	_refresh_grid()
 
@@ -175,19 +180,26 @@ func _refresh_grid() -> void:
 		child.queue_free()
 	for item in _visible_items():
 		grid.add_child(_make_card(item))
+	_set_scroll_passthrough(grid)
 	_refresh_progress()
 
 
-func _make_card(item: Dictionary) -> Button:
+func _make_card(item: Dictionary) -> PanelContainer:
 	var prize_id := str(item["id"])
 	var owned := PrizeManager.owns(prize_id)
-	var card := UI.button("", "", "CardButton", 236)
+	var card := UI.panel("CardPanel")
 	card.custom_minimum_size = Vector2(400, 236)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.modulate = Color(1, 1, 1, 1.0 if owned else 0.52)
 
 	var inner := UI.vbox(8, BoxContainer.ALIGNMENT_CENTER)
 	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inner.offset_left = 16
+	inner.offset_top = 14
+	inner.offset_right = -16
+	inner.offset_bottom = -14
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(inner)
 
@@ -199,7 +211,20 @@ func _make_card(item: Dictionary) -> Button:
 	inner.add_child(UI.label(str(item["name"]), "H2Label", HORIZONTAL_ALIGNMENT_CENTER))
 	inner.add_child(UI.rarity_badge(str(item.get("rarity", "common"))))
 	inner.add_child(UI.label("Secured" if owned else "Locked", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
-	card.pressed.connect(func() -> void: _select_prize(item))
+
+	var press_pos := Vector2.INF
+	card.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index != MOUSE_BUTTON_LEFT:
+				return
+			if mb.pressed:
+				press_pos = mb.global_position
+			elif press_pos != Vector2.INF:
+				if mb.global_position.distance_to(press_pos) < 24.0:
+					_select_prize(item)
+				press_pos = Vector2.INF
+	)
 	return card
 
 
@@ -257,12 +282,15 @@ func _on_cosmetics_changed() -> void:
 
 
 func _update_columns() -> void:
-	if grid == null:
-		return
 	var width := size.x
 	if width <= 0.0:
 		width = get_viewport_rect().size.x
-	grid.columns = 2 if width >= 900.0 else 1
+	var insets := UI.safe_insets(self)
+	var available := maxf(1.0, width - insets.x - insets.z - 64.0)
+	if _filters != null:
+		_filters.columns = 6 if available >= 900.0 else (3 if available >= 480.0 else 2)
+	if grid != null:
+		grid.columns = 2 if available >= 840.0 else 1
 
 
 func _add_vault_spotlight() -> void:
@@ -283,6 +311,17 @@ func _add_vault_spotlight() -> void:
 	glow.material = material
 	add_child(glow)
 	move_child(glow, 2)
+
+
+func _set_scroll_passthrough(node: Node) -> void:
+	if node is Control:
+		var control := node as Control
+		if control is BaseButton or control is ScrollBar or control is Slider:
+			control.mouse_filter = Control.MOUSE_FILTER_STOP
+		else:
+			control.mouse_filter = Control.MOUSE_FILTER_PASS
+	for child in node.get_children():
+		_set_scroll_passthrough(child)
 
 
 func _play_door_transition() -> void:

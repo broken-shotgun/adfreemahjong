@@ -19,12 +19,14 @@ func _ready() -> void:
 
 	var content := UI.vbox(18)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(content)
 
 	_build_summary(content)
 	_sync_codex_achievement()
 	_build_combos(content)
 	_build_achievements(content)
+	_set_scroll_passthrough(content)
 
 	Economy.coins_changed.connect(_on_coins_changed)
 	_on_coins_changed(Economy.coins())
@@ -131,11 +133,24 @@ func _achievement_card(def: Dictionary, unlocked: bool) -> PanelContainer:
 
 func _section(content: VBoxContainer, title: String) -> VBoxContainer:
 	var panel := UI.panel("CardPanel")
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	content.add_child(panel)
 	var box := UI.vbox(14)
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.add_child(box)
 	box.add_child(UI.label(title.to_upper(), "TinyLabel"))
 	return box
+
+
+func _set_scroll_passthrough(node: Node) -> void:
+	if node is Control:
+		var control := node as Control
+		if control is BaseButton or control is ScrollBar or control is Slider:
+			control.mouse_filter = Control.MOUSE_FILTER_STOP
+		else:
+			control.mouse_filter = Control.MOUSE_FILTER_PASS
+	for child in node.get_children():
+		_set_scroll_passthrough(child)
 
 
 func _on_coins_changed(total: int) -> void:

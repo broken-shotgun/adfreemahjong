@@ -28,6 +28,7 @@ func _ready() -> void:
 	grid.add_theme_constant_override("h_separation", 20)
 	grid.add_theme_constant_override("v_separation", 20)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(grid)
 	_build_cards()
 	resized.connect(_update_columns)
