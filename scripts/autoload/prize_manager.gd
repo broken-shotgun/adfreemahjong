@@ -22,11 +22,9 @@ func _ready() -> void:
 
 func _ensure_vault() -> void:
 	var vault: Dictionary = SaveManager.data.get("prize_vault", {})
-	if not vault.has("free_boxes"):
-		vault["free_boxes"] = 0
 	var legacy_free := maxi(0, int(vault.get("free_boxes", 0)))
-	var key_count := maxi(legacy_free, int(vault.get("keys", legacy_free)))
-	var complimentary := clampi(int(vault.get("free_keys", key_count)), 0, key_count)
+	var key_count := maxi(0, int(vault.get("keys", legacy_free)))
+	var complimentary := clampi(int(vault.get("free_keys", legacy_free)), 0, key_count)
 	vault["keys"] = key_count
 	vault["free_keys"] = complimentary
 	vault["free_boxes"] = complimentary

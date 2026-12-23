@@ -1,10 +1,10 @@
-extends SceneTree
+extends Node
 
 var _checks := 0
 var _failures := 0
 
 
-func _init() -> void:
+func _ready() -> void:
 	call_deferred("_run")
 
 
@@ -28,10 +28,10 @@ func _run() -> void:
 	print("")
 	if _failures == 0:
 		print("PASS: %d checks" % _checks)
-		quit(0)
+		get_tree().quit(0)
 	else:
 		printerr("FAIL: %d of %d checks failed" % [_failures, _checks])
-		quit(1)
+		get_tree().quit(1)
 
 
 func _check(condition: bool, message: String) -> void:
@@ -207,10 +207,15 @@ func _test_prize_manager() -> void:
 	# Pity counters.
 	var opened_rarity := str(paid_result.get("rarity", "common"))
 	var pity: Dictionary = SaveManager.data.get("prize_vault", {}).get("pity", {})
-	_check_eq(int(pity.get(opened_rarity, -1)), 0, "opened rarity pity resets")
+	if PrizeRarity.is_at_least(opened_rarity, "rare"):
+		_check_eq(int(pity.get("rare", -1)), 0, "rare pity resets on rare+")
+	if PrizeRarity.is_at_least(opened_rarity, "epic"):
+		_check_eq(int(pity.get("epic", -1)), 0, "epic pity resets on epic+")
+	if PrizeRarity.is_at_least(opened_rarity, "legendary"):
+		_check_eq(int(pity.get("legendary", -1)), 0, "legendary pity resets on legendary")
 	for key in ["rare", "epic", "legendary"]:
-		if key != opened_rarity:
-			_check(int(pity.get(key, 0)) >= 1, "other pity counters advance: %s" % key)
+		if not PrizeRarity.is_at_least(opened_rarity, key):
+			_check(int(pity.get(key, 0)) >= 1, "non-guaranteed pity counters advance: %s" % key)
 
 	SaveManager.data["prize_vault"]["pity"] = {"rare": 4, "epic": 0, "legendary": 0}
 	SaveManager.save_game()
