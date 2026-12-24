@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://j0fmt0dv1ino"]
 
-[ext_resource type="Script" path="res://scripts/ui/prize_unboxing_screen.gd" id="1_prize_unboxing"]
+[ext_resource type="Script" uid="uid://dx3j7y4qk14cp" path="res://scripts/ui/prize_unboxing_screen.gd" id="1_prize_unboxing"]
 
-[node name="PrizeUnboxing" type="Control"]
+[node name="PrizeUnboxing" type="Control" unique_id=2083518240]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

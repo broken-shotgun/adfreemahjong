@@ -85,6 +85,30 @@ static func assign_bonuses(layout: LayoutData, assignments: Dictionary, rng: Ran
 		if bonus.has(index):
 			continue
 		bonus[index] = "gold"
+
+	# Special rack-power tiles (senior-friendly bonuses, introduced gradually).
+	# They replace some gold tiles so board density stays readable.
+	var specials := ["rack_x2", "rack_time", "rack_wild"]
+	var special_target := clampi(int(round(float(slots) * 0.03)), 1, 4)
+	var special_placed := 0
+	for index in order:
+		if special_placed >= special_target:
+			break
+		if not bonus.has(index):
+			continue
+		if str(bonus[index]) != "gold":
+			continue
+		# Leave some normal gold tiles.
+		if rng.randf() < 0.45:
+			continue
+		bonus[index] = specials[rng.randi_range(0, specials.size() - 1)]
+		special_placed += 1
+	# If none placed (small boards / RNG), force one.
+	if special_placed == 0:
+		for index in order:
+			if bonus.has(index) and str(bonus[index]) == "gold":
+				bonus[index] = "rack_x2"
+				break
 	return bonus
 
 

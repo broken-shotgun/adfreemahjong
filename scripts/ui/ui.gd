@@ -18,15 +18,31 @@ const HOT_PINK := Color(1.0, 0.380, 0.680)
 const TRANSPARENT := Color(0, 0, 0, 0)
 const OVERLAY_Z := 4096
 
-const TUTORIAL_TEXT := "Tap two matching free tiles to clear them.\n\nA tile is free when nothing sits on top of it and at least one side is open.\n\nFlowers match any flower. Seasons match any season.\n\nHint, Shuffle, and Undo are always unlimited."
+const TUTORIAL_TEXT := "Tap two matching free tiles to clear them.\n\nA tile is free when nothing sits on top of it and at least one side is open.\n\nFlowers match any flower. Seasons match any season.\n\nMatch Rack: matched tiles go into the rack. Fill all 6 slots before they expire (counted by moves) for a BIG BONUS. Special tiles can boost rack points: x2, extra moves, and wild bonus.\n\nHint, Shuffle, and Undo are always unlimited. In Settings you can make text and tiles bigger, turn on High Contrast, and use the Tile Magnifier."
 
 static var _theme: Theme
 
 
+static var _theme_key := ""
+
 static func theme() -> Theme:
-	if _theme == null:
+	var key := _theme_cache_key()
+	if _theme == null or _theme_key != key:
 		_theme = _build_theme()
+		_theme_key = key
 	return _theme
+
+
+static func invalidate_theme() -> void:
+	_theme = null
+	_theme_key = ""
+
+
+static func _theme_cache_key() -> String:
+	# AppSettings is an autoload; guard for tool/test contexts.
+	if Engine.has_singleton("AppSettings") == false and not (typeof(AppSettings) == TYPE_OBJECT):
+		return "default"
+	return "%s|%s|%s|%s" % [str(AppSettings.text_size), str(AppSettings.large_tiles), str(AppSettings.high_contrast), str(AppSettings.tile_magnifier)]
 
 
 static func _font(names: PackedStringArray, weight: int = 400) -> SystemFont:
@@ -38,84 +54,97 @@ static func _font(names: PackedStringArray, weight: int = 400) -> SystemFont:
 	return font
 
 
+static func _sz(base: int, scale: float) -> int:
+	return int(round(float(base) * scale))
+
+
 static func _build_theme() -> Theme:
 	var t := Theme.new()
-	var body := _font(PackedStringArray(["Avenir Next", "Helvetica Neue", "Segoe UI", "Roboto", "Noto Sans"]), 400)
+	var body := _font(PackedStringArray(["Avenir Next", "Helvetica Neue", "Segoe UI", "Roboto", "Noto Sans"]), 500)
 	var heading := _font(PackedStringArray(["Baskerville", "Palatino Linotype", "Georgia", "Times New Roman", "Noto Serif"]), 400)
-	var heading_bold := _font(PackedStringArray(["Baskerville", "Palatino Linotype", "Georgia", "Times New Roman", "Noto Serif"]), 700)
+	var heading_bold := _font(PackedStringArray(["Baskerville", "Palatino Linotype", "Georgia", "Times New Roman", "Noto Serif"]), 800)
+	var scale := AppSettings.text_scale() if Engine.get_main_loop() != null else 1.0
+	var hc := AppSettings.high_contrast if Engine.get_main_loop() != null else false
+	var cream := Color("#FFFDF7") if hc else CREAM
+	var muted := Color("#E8DCC8") if hc else Color("#D8C9AE")
+	var gold := Color("#FFD966") if hc else GOLD_LIGHT
+	var panel_border := Color(0.95, 0.82, 0.45, 0.95) if hc else Color(0.78, 0.61, 0.23, 0.75)
+	var panel_fill := Color(0.02, 0.02, 0.04, 0.96) if hc else Color(0.055, 0.031, 0.063, 0.96)
 	t.default_font = body
-	t.default_font_size = 32
+	t.default_font_size = _sz(32, scale)
 
-	t.set_color("font_color", "Label", CREAM)
+	t.set_color("font_color", "Label", cream)
 	t.set_color("font_shadow_color", "Label", TRANSPARENT)
-	_label_variation(t, "TitleLabel", heading_bold, 84, GOLD_LIGHT, true)
-	_label_variation(t, "H1Label", heading_bold, 54, GOLD_LIGHT)
-	_label_variation(t, "H2Label", heading, 38, CREAM)
-	_label_variation(t, "BodyLabel", body, 30, CREAM)
-	_label_variation(t, "MutedLabel", body, 24, MUTED)
-	_label_variation(t, "TinyLabel", body, 20, MUTED)
-	_label_variation(t, "GoldLabel", body, 30, GOLD)
-	_label_variation(t, "HudLabel", heading_bold, 32, CREAM)
-	_label_variation(t, "ScoreLabel", heading_bold, 44, GOLD_LIGHT)
-	_label_variation(t, "ComboLabel", heading_bold, 30, GOLD_LIGHT)
-	_label_variation(t, "PopupLabel", heading_bold, 44, GOLD_LIGHT, true)
-	_label_variation(t, "MegaLabel", heading_bold, 76, GOLD_LIGHT, true)
-	_label_variation(t, "JackpotLabel", heading_bold, 54, GOLD_LIGHT, true)
-	_label_variation(t, "KeyCountLabel", heading_bold, 76, GOLD_LIGHT, true)
-	_label_variation(t, "FeverLabel", heading_bold, 30, DANGER, true)
-	_label_variation(t, "ChipLabel", body, 24, CREAM, true)
-	_label_variation(t, "DangerLabel", body, 28, DANGER)
-	_label_variation(t, "WordmarkLabel", heading_bold, 104, GOLD_LIGHT, true)
-	_label_variation(t, "VaultTitleLabel", heading_bold, 46, GOLD_LIGHT, true)
-	_label_variation(t, "PrizeNameLabel", heading_bold, 34, CREAM, true)
-	_label_variation(t, "OddsLabel", body, 22, MUTED)
-	_label_variation(t, "RarityCommonLabel", body, 22, PrizeRarity.color("common"), true)
-	_label_variation(t, "RarityUncommonLabel", body, 22, PrizeRarity.color("uncommon"), true)
-	_label_variation(t, "RarityRareLabel", body, 22, PrizeRarity.color("rare"), true)
-	_label_variation(t, "RarityEpicLabel", body, 22, PrizeRarity.color("epic"), true)
-	_label_variation(t, "RarityLegendaryLabel", body, 22, PrizeRarity.color("legendary"), true)
+	_label_variation(t, "TitleLabel", heading_bold, _sz(84, scale), gold, true)
+	_label_variation(t, "H1Label", heading_bold, _sz(58, scale), gold)
+	_label_variation(t, "H2Label", heading_bold, _sz(42, scale), cream)
+	_label_variation(t, "BodyLabel", body, _sz(34, scale), cream)
+	_label_variation(t, "MutedLabel", body, _sz(28, scale), muted)
+	_label_variation(t, "TinyLabel", body, _sz(24, scale), muted)
+	_label_variation(t, "GoldLabel", body, _sz(34, scale), gold)
+	_label_variation(t, "HudLabel", heading_bold, _sz(38, scale), cream)
+	_label_variation(t, "ScoreLabel", heading_bold, _sz(52, scale), gold)
+	_label_variation(t, "BigScoreLabel", heading_bold, _sz(88, scale), gold, true)
+	_label_variation(t, "ComboLabel", heading_bold, _sz(36, scale), gold)
+	_label_variation(t, "PopupLabel", heading_bold, _sz(52, scale), gold, true)
+	_label_variation(t, "MegaLabel", heading_bold, _sz(82, scale), gold, true)
+	_label_variation(t, "JackpotLabel", heading_bold, _sz(60, scale), gold, true)
+	_label_variation(t, "KeyCountLabel", heading_bold, _sz(76, scale), gold, true)
+	_label_variation(t, "FeverLabel", heading_bold, _sz(34, scale), DANGER, true)
+	_label_variation(t, "ChipLabel", body, _sz(26, scale), cream, true)
+	_label_variation(t, "DangerLabel", body, _sz(32, scale), DANGER)
+	_label_variation(t, "WordmarkLabel", heading_bold, _sz(104, scale), gold, true)
+	_label_variation(t, "VaultTitleLabel", heading_bold, _sz(46, scale), gold, true)
+	_label_variation(t, "PrizeNameLabel", heading_bold, _sz(36, scale), cream, true)
+	_label_variation(t, "OddsLabel", body, _sz(24, scale), muted)
+	_label_variation(t, "RarityCommonLabel", body, _sz(24, scale), PrizeRarity.color("common"), true)
+	_label_variation(t, "RarityUncommonLabel", body, _sz(24, scale), PrizeRarity.color("uncommon"), true)
+	_label_variation(t, "RarityRareLabel", body, _sz(24, scale), PrizeRarity.color("rare"), true)
+	_label_variation(t, "RarityEpicLabel", body, _sz(24, scale), PrizeRarity.color("epic"), true)
+	_label_variation(t, "RarityLegendaryLabel", body, _sz(24, scale), PrizeRarity.color("legendary"), true)
 
-	_button_variation(t, "Button", PANEL_LIGHT, Color(0.22, 0.12, 0.16), PANEL, CREAM, Color(0.78, 0.61, 0.23, 0.7), 16, 32, 28, 18)
-	_button_variation(t, "PrimaryButton", GOLD, GOLD_LIGHT, Color(0.60, 0.46, 0.16), INK, Color(1.0, 0.88, 0.58, 0.8), 12, 32, 28, 18, true)
-	_button_variation(t, "SecondaryButton", Color(0.10, 0.055, 0.09), Color(0.17, 0.09, 0.13), Color(0.06, 0.03, 0.06), CREAM, Color(0.78, 0.61, 0.23, 0.55), 14, 32, 28, 18)
-	_button_variation(t, "GhostButton", TRANSPARENT, Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.13), CREAM, TRANSPARENT, 12, 30, 24, 14)
-	_button_variation(t, "CompactGhostButton", TRANSPARENT, Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.13), CREAM, TRANSPARENT, 12, 26, 14, 14)
-	_button_variation(t, "CompactPrimaryButton", GOLD, GOLD_LIGHT, Color(0.60, 0.46, 0.16), INK, Color(1.0, 0.88, 0.58, 0.8), 12, 26, 14, 14)
-	_button_variation(t, "DangerButton", Color(0.30, 0.025, 0.075), Color(0.45, 0.04, 0.11), Color(0.22, 0.015, 0.05), CREAM, Color(0.9, 0.25, 0.35, 0.55), 12, 32, 28, 18)
-	_button_variation(t, "CardButton", Color(0.055, 0.031, 0.063, 0.96), Color(0.10, 0.055, 0.10, 0.99), Color(0.035, 0.020, 0.045), CREAM, Color(0.78, 0.61, 0.23, 0.55), 12, 30, 18, 18)
-	_button_variation(t, "IconButton", Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.18), CREAM, Color(0.78, 0.61, 0.23, 0.25), 12, 30, 10, 10)
+	var btn_font := _sz(34, scale)
+	_button_variation(t, "Button", PANEL_LIGHT, Color(0.24, 0.14, 0.18), PANEL, cream, panel_border, 16, btn_font, 30, 20)
+	_button_variation(t, "PrimaryButton", GOLD, GOLD_LIGHT, Color(0.60, 0.46, 0.16), INK, Color(1.0, 0.92, 0.70, 0.95), 14, btn_font, 32, 22, true)
+	_button_variation(t, "SecondaryButton", Color(0.12, 0.07, 0.10), Color(0.20, 0.11, 0.15), Color(0.06, 0.03, 0.06), cream, panel_border, 14, btn_font, 30, 20)
+	_button_variation(t, "GhostButton", Color(1, 1, 1, 0.03) if hc else TRANSPARENT, Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.18), cream, Color(panel_border.r, panel_border.g, panel_border.b, 0.55) if hc else TRANSPARENT, 12, btn_font, 24, 18)
+	_button_variation(t, "CompactGhostButton", Color(1, 1, 1, 0.03) if hc else TRANSPARENT, Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.18), cream, Color(panel_border.r, panel_border.g, panel_border.b, 0.55) if hc else TRANSPARENT, 12, _sz(28, scale), 16, 14)
+	_button_variation(t, "CompactPrimaryButton", GOLD, GOLD_LIGHT, Color(0.60, 0.46, 0.16), INK, Color(1.0, 0.92, 0.70, 0.95), 12, _sz(28, scale), 16, 14)
+	_button_variation(t, "DangerButton", Color(0.34, 0.04, 0.09), Color(0.50, 0.06, 0.13), Color(0.22, 0.015, 0.05), cream, Color(1.0, 0.45, 0.52, 0.85), 12, btn_font, 30, 20)
+	_button_variation(t, "CardButton", panel_fill, Color(0.12, 0.07, 0.12, 0.99), Color(0.04, 0.02, 0.05), cream, panel_border, 12, _sz(32, scale), 18, 18)
+	_button_variation(t, "IconButton", Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.18), Color(1, 1, 1, 0.24), cream, Color(panel_border.r, panel_border.g, panel_border.b, 0.45), 14, _sz(30, scale), 10, 10)
 
 	t.set_type_variation("CardPanel", "PanelContainer")
-	t.set_stylebox("panel", "CardPanel", _padded(style(Color(0.055, 0.031, 0.063, 0.96), 12, Color(0.78, 0.61, 0.23, 0.65), 2, Color(0, 0, 0, 0.38), 18, Vector2(0, 6)), 24, 24, 24, 24))
+	t.set_stylebox("panel", "CardPanel", _padded(style(panel_fill, 14, panel_border, 2, Color(0, 0, 0, 0.45), 18, Vector2(0, 6)), 24, 24, 24, 24))
 	t.set_type_variation("VaultPanel", "PanelContainer")
-	t.set_stylebox("panel", "VaultPanel", _padded(style(Color(0.028, 0.024, 0.043, 0.97), 14, Color(0.55, 0.58, 0.63, 0.55), 3, Color(0, 0, 0, 0.5), 20, Vector2(0, 8)), 24, 24, 24, 24))
+	t.set_stylebox("panel", "VaultPanel", _padded(style(Color(0.02, 0.02, 0.04, 0.97), 14, Color(0.72, 0.76, 0.84, 0.75), 3, Color(0, 0, 0, 0.5), 20, Vector2(0, 8)), 24, 24, 24, 24))
 	t.set_type_variation("BoardPanel", "PanelContainer")
-	t.set_stylebox("panel", "BoardPanel", _padded(style(Color(0.02, 0.08, 0.055, 0.78), 8, Color(0.78, 0.61, 0.23, 0.75), 3), 6, 6, 6, 6))
+	t.set_stylebox("panel", "BoardPanel", _padded(style(Color(0.02, 0.08, 0.055, 0.86), 10, panel_border, 3), 8, 8, 8, 8))
 	t.set_type_variation("HudPanel", "PanelContainer")
-	t.set_stylebox("panel", "HudPanel", _padded(style(Color(0.03, 0.02, 0.045, 0.88), 12, Color(0.78, 0.61, 0.23, 0.6), 2), 20, 12, 20, 12))
+	t.set_stylebox("panel", "HudPanel", _padded(style(Color(0.02, 0.02, 0.05, 0.94), 14, panel_border, 2), 22, 14, 22, 14))
 	t.set_type_variation("PillPanel", "PanelContainer")
-	t.set_stylebox("panel", "PillPanel", _padded(style(Color(0.03, 0.02, 0.045, 0.94), 22, Color(0.78, 0.61, 0.23, 0.75), 2), 16, 6, 16, 6))
+	t.set_stylebox("panel", "PillPanel", _padded(style(Color(0.02, 0.02, 0.05, 0.96), 24, panel_border, 2), 18, 8, 18, 8))
 	t.set_type_variation("ModalPanel", "PanelContainer")
-	t.set_stylebox("panel", "ModalPanel", _padded(style(Color(0.045, 0.028, 0.055, 0.99), 14, Color(0.78, 0.61, 0.23, 0.8), 2, Color(0, 0, 0, 0.55), 30, Vector2(0, 12)), 36, 34, 36, 30))
+	t.set_stylebox("panel", "ModalPanel", _padded(style(Color(0.04, 0.03, 0.06, 0.99), 16, panel_border, 2, Color(0, 0, 0, 0.55), 30, Vector2(0, 12)), 36, 34, 36, 30))
 	t.set_type_variation("PreviewPanel", "PanelContainer")
-	t.set_stylebox("panel", "PreviewPanel", _padded(style(Color(0.06, 0.05, 0.08, 0.75), 10, Color(0.78, 0.61, 0.23, 0.45), 1), 12, 12, 12, 12))
+	t.set_stylebox("panel", "PreviewPanel", _padded(style(Color(0.06, 0.05, 0.08, 0.85), 10, Color(panel_border.r, panel_border.g, panel_border.b, 0.65), 1), 12, 12, 12, 12))
 
-	t.set_stylebox("background", "ProgressBar", style(Color(1, 1, 1, 0.10), 6))
-	t.set_stylebox("fill", "ProgressBar", style(GOLD, 6))
-	t.set_color("font_color", "ProgressBar", CREAM)
-	t.set_font_size("font_size", "ProgressBar", 22)
+	t.set_stylebox("background", "ProgressBar", style(Color(1, 1, 1, 0.16), 8))
+	t.set_stylebox("fill", "ProgressBar", style(gold, 8))
+	t.set_color("font_color", "ProgressBar", cream)
+	t.set_font_size("font_size", "ProgressBar", _sz(24, scale))
 
-	t.set_stylebox("slider", "HSlider", style(Color(1, 1, 1, 0.14), 7))
-	t.set_stylebox("grabber_area", "HSlider", style(GOLD, 7))
-	t.set_stylebox("grabber_area_highlight", "HSlider", style(GOLD_LIGHT, 7))
+	t.set_stylebox("slider", "HSlider", style(Color(1, 1, 1, 0.18), 8))
+	t.set_stylebox("grabber_area", "HSlider", style(gold, 8))
+	t.set_stylebox("grabber_area_highlight", "HSlider", style(GOLD_LIGHT, 8))
 
-	t.set_color("font_color", "CheckButton", CREAM)
-	t.set_color("font_hover_color", "CheckButton", CREAM)
-	t.set_color("font_pressed_color", "CheckButton", GOLD_LIGHT)
-	t.set_color("font_hover_pressed_color", "CheckButton", GOLD_LIGHT)
-	t.set_font_size("font_size", "CheckButton", 30)
+	t.set_color("font_color", "CheckButton", cream)
+	t.set_color("font_hover_color", "CheckButton", cream)
+	t.set_color("font_pressed_color", "CheckButton", gold)
+	t.set_color("font_hover_pressed_color", "CheckButton", gold)
+	t.set_font_size("font_size", "CheckButton", _sz(32, scale))
 
-	t.set_stylebox("panel", "PopupPanel", style(Color(0.045, 0.028, 0.055, 0.99), 14, Color(0.78, 0.61, 0.23, 0.55), 2))
+	t.set_stylebox("panel", "PopupPanel", style(Color(0.04, 0.03, 0.06, 0.99), 14, panel_border, 2))
 	return t
 
 
@@ -424,6 +453,13 @@ static func tile_art(theme_id: String, face_id: String, tile_width: float = 100.
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(face)
 	return holder
+
+
+static func refresh_theme_for_tree(root: Control) -> void:
+	invalidate_theme()
+	var t := theme()
+	root.theme = t
+	root.propagate_call("update_theme")
 
 
 static func tile_art_rotated(theme_id: String, face_id: String, tile_width: float, angle: float) -> Control:

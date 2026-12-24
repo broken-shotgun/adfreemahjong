@@ -39,6 +39,7 @@ func setup(value: MahjongTile, base_texture: Texture2D, theme_id: String = "ivor
 	tile = value
 	_theme_id = theme_id
 	custom_minimum_size = Vector2(24, 32)
+	tooltip_text = ""
 
 	_depth = Panel.new()
 	_depth.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -64,9 +65,9 @@ func setup(value: MahjongTile, base_texture: Texture2D, theme_id: String = "ivor
 	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_face)
 
-	if tile.bonus == "gold" or tile.bonus == "scatter":
+	if not tile.bonus.is_empty():
 		_bonus_tint = ColorRect.new()
-		_bonus_tint.color = Color(1.0, 0.84, 0.36, 0.30) if tile.bonus == "gold" else Color(0.24, 0.48, 1.0, 0.22)
+		_bonus_tint.color = _bonus_color(tile.bonus)
 		_bonus_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_bonus_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_bonus_tint)
@@ -93,24 +94,33 @@ func setup(value: MahjongTile, base_texture: Texture2D, theme_id: String = "ivor
 
 func _add_bonus_badge(kind: String) -> void:
 	_bonus_badge = TextureRect.new()
-	_bonus_badge.texture = load("res://assets/ui/icon_gold.svg" if kind == "gold" else "res://assets/ui/icon_scatter.svg")
+	var icon_path := "res://assets/ui/icon_gold.svg"
+	if kind == "scatter":
+		icon_path = "res://assets/ui/icon_scatter.svg"
+	elif kind == "rack_x2":
+		icon_path = "res://assets/ui/icon_combo.svg"
+	elif kind == "rack_time":
+		icon_path = "res://assets/ui/icon_hint.svg"
+	elif kind == "rack_wild":
+		icon_path = "res://assets/ui/icon_star.svg"
+	_bonus_badge.texture = load(icon_path)
 	_bonus_badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bonus_badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_bonus_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bonus_badge.anchor_left = 0.64
+	_bonus_badge.anchor_left = 0.62
 	_bonus_badge.anchor_top = 0.02
 	_bonus_badge.anchor_right = 0.98
-	_bonus_badge.anchor_bottom = 0.36
+	_bonus_badge.anchor_bottom = 0.38
 	_bonus_badge.pivot_offset = _bonus_badge.size * 0.5
 	add_child(_bonus_badge)
 	if AppSettings.reduce_motion:
 		return
 	_bonus_tween = create_tween().set_loops()
-	_bonus_tween.tween_property(_bonus_badge, "modulate:a", 0.45, 0.65).set_trans(Tween.TRANS_SINE)
+	_bonus_tween.tween_property(_bonus_badge, "modulate:a", 0.55, 0.65).set_trans(Tween.TRANS_SINE)
 	_bonus_tween.tween_property(_bonus_badge, "modulate:a", 1.0, 0.65).set_trans(Tween.TRANS_SINE)
 	if _bonus_tint != null:
-		_bonus_tween.parallel().tween_property(_bonus_tint, "color:a", 0.14, 0.65).set_trans(Tween.TRANS_SINE)
-		_bonus_tween.parallel().tween_property(_bonus_tint, "color:a", 0.34, 0.65).set_trans(Tween.TRANS_SINE)
+		_bonus_tween.parallel().tween_property(_bonus_tint, "color:a", 0.16, 0.65).set_trans(Tween.TRANS_SINE)
+		_bonus_tween.parallel().tween_property(_bonus_tint, "color:a", 0.36, 0.65).set_trans(Tween.TRANS_SINE)
 
 
 func set_board_position(value: Vector2) -> void:
@@ -122,6 +132,7 @@ func set_free(value: bool) -> void:
 	_free = value
 	if _shade != null:
 		_shade.visible = not value and not _selected
+		_shade.color = Color(0.02, 0.06, 0.05, 0.50) if AppSettings.high_contrast else Color(0.02, 0.06, 0.05, 0.38)
 
 
 func set_selected(value: bool) -> void:
@@ -165,6 +176,22 @@ func _refresh_glow() -> void:
 	_glow.visible = _selected or _hint or _match_hint
 	if _glow.visible:
 		_update_glow_style()
+
+
+func _bonus_color(kind: String) -> Color:
+	match kind:
+		"gold":
+			return Color(1.0, 0.84, 0.36, 0.30)
+		"scatter":
+			return Color(0.24, 0.48, 1.0, 0.22)
+		"rack_x2":
+			return Color(1.0, 0.45, 0.20, 0.28)
+		"rack_time":
+			return Color(0.20, 0.90, 0.65, 0.24)
+		"rack_wild":
+			return Color(0.85, 0.45, 1.0, 0.26)
+		_:
+			return Color(1, 1, 1, 0.15)
 
 
 func _glow_color() -> Color:
@@ -266,9 +293,13 @@ func _update_visuals() -> void:
 func _update_glow_style() -> void:
 	if _glow == null or size.x <= 1.0:
 		return
+	var c := _glow_color()
 	var radius := int(clampf(size.x * 0.14, 8.0, 22.0))
-	var border := maxi(3, int(size.x * 0.04))
-	_glow.add_theme_stylebox_override("panel", UI.style(UI.TRANSPARENT, radius, _glow_color(), border))
+	var border := maxi(4, int(size.x * 0.05)) if (AppSettings.high_contrast or _selected) else maxi(3, int(size.x * 0.04))
+	var sb := UI.style(Color(c.r, c.g, c.b, 0.14), radius, Color(c.r, c.g, c.b, 0.98), border)
+	sb.shadow_color = Color(c.r, c.g, c.b, 0.45)
+	sb.shadow_size = int(clampf(size.x * 0.12, 6.0, 14.0))
+	_glow.add_theme_stylebox_override("panel", sb)
 
 
 func _update_depth() -> void:

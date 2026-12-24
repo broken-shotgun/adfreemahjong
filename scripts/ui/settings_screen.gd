@@ -96,6 +96,20 @@ func _build_gameplay(content: VBoxContainer) -> void:
 	_toggle_row(section, "Easy mode", "Glow matching tiles when you select a tile.", AppSettings.easy_mode, func(enabled: bool) -> void:
 		AppSettings.set_easy_mode(enabled)
 	)
+	_toggle_row(section, "Large tiles", "Make tiles bigger and easier to tap.", AppSettings.large_tiles, func(enabled: bool) -> void:
+		AppSettings.set_large_tiles(enabled)
+	)
+	_toggle_row(section, "High contrast", "Stronger text and button contrast for readability.", AppSettings.high_contrast, func(enabled: bool) -> void:
+		AppSettings.set_high_contrast(enabled)
+		UI.refresh_theme_for_tree(self)
+	)
+	_toggle_row(section, "Tile magnifier", "Show a big preview of the selected tile.", AppSettings.tile_magnifier, func(enabled: bool) -> void:
+		AppSettings.set_tile_magnifier(enabled)
+	)
+	_option_row(section, "Text size", "Make words larger across the game.", ["normal", "large", "extra_large"], ["Normal", "Large", "Extra Large"], AppSettings.text_size, func(value: String) -> void:
+		AppSettings.set_text_size(value)
+		UI.refresh_theme_for_tree(self)
+	)
 	_toggle_row(section, "Reduce motion", "Turn off shakes, pops, and card animations.", AppSettings.reduce_motion, func(enabled: bool) -> void:
 		AppSettings.set_reduce_motion(enabled)
 	)
@@ -122,6 +136,31 @@ func _toggle_row(section: VBoxContainer, title: String, description: String, ini
 		AudioManager.play_ui_click()
 	)
 	row.add_child(toggle)
+
+
+func _option_row(section: VBoxContainer, title: String, description: String, values: Array, labels: Array, current: String, on_change: Callable) -> void:
+	var row := UI.hbox(18)
+	section.add_child(row)
+	var info := UI.vbox(0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(UI.label(title, "BodyLabel"))
+	info.add_child(UI.label(description, "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
+	row.add_child(info)
+	var picker := OptionButton.new()
+	picker.custom_minimum_size = Vector2(220, 58)
+	picker.focus_mode = Control.FOCUS_NONE
+	var selected_idx := 0
+	for i in range(values.size()):
+		picker.add_item(str(labels[i]))
+		picker.set_item_metadata(i, str(values[i]))
+		if str(values[i]) == current:
+			selected_idx = i
+	picker.select(selected_idx)
+	picker.item_selected.connect(func(idx: int) -> void:
+		on_change.call(str(picker.get_item_metadata(idx)))
+		AudioManager.play_ui_click()
+	)
+	row.add_child(picker)
 
 
 func _build_data(content: VBoxContainer) -> void:

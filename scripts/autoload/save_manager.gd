@@ -57,6 +57,10 @@ func default_data() -> Dictionary:
 			"reduce_motion": false,
 			"reduce_flashing": false,
 			"easy_mode": true,
+			"text_size": "large",
+			"large_tiles": true,
+			"high_contrast": true,
+			"tile_magnifier": true,
 		},
 		"stats": {
 			"matches": 0,
@@ -247,6 +251,17 @@ func _migrate() -> void:
 		data["version"] = 1
 	if version < 2:
 		data["version"] = 2
+	# Accessibility defaults for existing saves (do not override explicit choices).
+	var settings: Dictionary = data.get("settings", {})
+	if not settings.has("text_size"):
+		settings["text_size"] = "normal"
+	if not settings.has("large_tiles"):
+		settings["large_tiles"] = false
+	if not settings.has("high_contrast"):
+		settings["high_contrast"] = false
+	if not settings.has("tile_magnifier"):
+		settings["tile_magnifier"] = false
+	data["settings"] = settings
 
 
 func _merge(defaults: Variant, loaded: Variant) -> Variant:

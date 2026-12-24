@@ -28,6 +28,16 @@ const JACKPOT_CONTRIB := 0.08
 const BONUS_SPIN_MIN := 1
 const BONUS_SPIN_MAX := 3
 
+# Senior-friendly match rack (tokens expire by moves)
+const RACK_SLOTS := 6
+const RACK_TOKEN_LIFE_MOVES := 4
+const RACK_MATCH_BASE := 120
+const RACK_FILL_BONUS := 1800
+const RACK_FILL_BONUS_PER_MULT := 450
+const RACK_SPECIAL_X2_MOVES := 3
+const RACK_SPECIAL_TIME_MOVES := 2 # extra life to existing/new tokens
+const RACK_SPECIAL_WILD_MOVES := 2 # adds flat bonus per rack match
+
 
 static func combo_multiplier(combo: int) -> float:
 	var n := maxi(1, combo)

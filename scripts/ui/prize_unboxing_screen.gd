@@ -658,7 +658,7 @@ func _spawn_stage(result: Dictionary) -> void:
 	content.add_child(closer)
 	var button_row := UI.hbox(0, BoxContainer.ALIGNMENT_CENTER)
 	closer.add_child(button_row)
-	var close_button := UI.button("", "res://assets/ui/icon_close.svg", "PrimaryButton", 120)
+	var close_button := UI.button("", "res://assets/ui/icon_close.svg", "SecodaryButton", 120)
 	close_button.name = "CloseButton"
 	close_button.custom_minimum_size = Vector2(120, 120)
 	close_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER

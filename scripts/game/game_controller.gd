@@ -23,6 +23,10 @@ var paused := false
 var tracker: ComboTracker
 var celebration: Celebration
 
+var rack_slots: Array = [] # each: {face_id:String, bonus:String, age:int}
+var rack_effects: Dictionary = {"x2_moves": 0, "time_moves": 0, "wild_moves": 0}
+var rack_bonus_bank := 0
+
 var _earned_box_tier := ""
 var _time_accum := 0.0
 var _hint_timer := 0.0
@@ -42,6 +46,11 @@ var fever_label: Label
 var jackpot_label: Label
 var jackpot_bar: ProgressBar
 var scatter_icons: Array = []
+var rack_row: HBoxContainer
+var rack_info_label: Label
+var magnify_panel: PanelContainer
+var magnify_face: TextureRect
+var magnify_label: Label
 
 
 func _ready() -> void:
@@ -61,6 +70,7 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 12)
 	_build_header(col)
 	_build_hud(col)
+	_build_rack(col)
 	_build_board(col)
 	_build_actions(col)
 
@@ -72,6 +82,7 @@ func _ready() -> void:
 
 	Economy.coins_changed.connect(_on_coins_changed)
 	Economy.jackpot_changed.connect(_on_jackpot_changed)
+	AppSettings.changed.connect(_on_settings_changed)
 	_on_coins_changed(Economy.coins())
 	AudioManager.play_music()
 
@@ -108,38 +119,44 @@ func _build_header(col: VBoxContainer) -> void:
 func _build_hud(col: VBoxContainer) -> void:
 	var panel := UI.panel("HudPanel")
 	col.add_child(panel)
-	var box := UI.vbox(8)
+	var box := UI.vbox(10)
 	panel.add_child(box)
-	var row := UI.hbox(10)
+
+	var top := UI.hbox(14)
+	box.add_child(top)
+	var score_box := UI.vbox(0)
+	score_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	score_box.add_child(UI.label("SCORE", "TinyLabel"))
+	score_label = UI.label("0", "BigScoreLabel")
+	score_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	score_box.add_child(score_label)
+	top.add_child(score_box)
+
+	var progress_box := UI.vbox(2)
+	progress_box.custom_minimum_size = Vector2(320, 0)
+	progress_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	progress_box.add_child(UI.label("CLEARED", "TinyLabel", HORIZONTAL_ALIGNMENT_RIGHT))
+	progress = UI.progress_bar(0.0, 1.0, 16)
+	progress_box.add_child(progress)
+	top.add_child(progress_box)
+
+	var row := UI.hbox(14)
 	box.add_child(row)
 
-	var score_stat := _make_stat("SCORE", "ScoreLabel", 150)
-	score_label = score_stat["value"]
-	row.add_child(score_stat["root"])
-	row.add_child(UI.divider(true, 52))
-
-	var time_stat := _make_stat("TIME", "HudLabel", 112)
+	var time_stat := _make_stat("TIME", "HudLabel", 130)
 	time_label = time_stat["value"]
 	row.add_child(time_stat["root"])
-	row.add_child(UI.divider(true, 52))
+	row.add_child(UI.divider(true, 56))
 
-	var combo_stat := _make_stat("COMBO", "ComboLabel", 112)
+	var combo_stat := _make_stat("COMBO", "ComboLabel", 130)
 	combo_label = combo_stat["value"]
 	row.add_child(combo_stat["root"])
-	row.add_child(UI.divider(true, 52))
+	row.add_child(UI.divider(true, 56))
 
-	var tile_stat := _make_stat("TILES LEFT", "HudLabel", 100)
+	var tile_stat := _make_stat("TILES LEFT", "HudLabel", 130)
 	tiles_label = tile_stat["value"]
 	row.add_child(tile_stat["root"])
 	row.add_child(UI.hspacer())
-
-	var progress_box := UI.vbox(2)
-	progress_box.custom_minimum_size = Vector2(270, 0)
-	progress_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	progress_box.add_child(UI.label("CLEARED", "TinyLabel", HORIZONTAL_ALIGNMENT_RIGHT))
-	progress = UI.progress_bar(0.0, 1.0, 12)
-	progress_box.add_child(progress)
-	row.add_child(progress_box)
 
 	box.add_child(_build_casino_hud())
 
@@ -199,34 +216,108 @@ func _make_stat(caption: String, variation: String, width: int) -> Dictionary:
 	return {"root": box, "value": value}
 
 
+func _build_rack(col: VBoxContainer) -> void:
+	var panel := UI.panel("CardPanel")
+	col.add_child(panel)
+	var row := UI.hbox(14)
+	panel.add_child(row)
+
+	var left := UI.vbox(6)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(left)
+
+	var title_row := UI.hbox(10)
+	left.add_child(title_row)
+	title_row.add_child(UI.label("MATCH RACK", "H2Label"))
+	title_row.add_child(UI.hspacer())
+	rack_info_label = UI.label("Fill all 6 slots for a BIG BONUS!", "GoldLabel", HORIZONTAL_ALIGNMENT_RIGHT)
+	title_row.add_child(rack_info_label)
+
+	rack_row = UI.hbox(10, BoxContainer.ALIGNMENT_CENTER)
+	left.add_child(rack_row)
+	for i in range(Balance.RACK_SLOTS):
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(96, 118)
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.06)
+		sb.border_color = Color(UI.GOLD, 0.45)
+		sb.set_border_width_all(2)
+		sb.corner_radius_top_left = 10
+		sb.corner_radius_top_right = 10
+		sb.corner_radius_bottom_left = 10
+		sb.corner_radius_bottom_right = 10
+		slot.add_theme_stylebox_override("panel", sb)
+		var center := CenterContainer.new()
+		center.name = "Center"
+		slot.add_child(center)
+		var lbl := Label.new()
+		lbl.name = "Empty"
+		lbl.text = str(i + 1)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 28)
+		lbl.add_theme_color_override("font_color", Color(1,1,1,0.25))
+		center.add_child(lbl)
+		rack_row.add_child(slot)
+
+	var hint := UI.label("Matched tiles go here. Each token lasts %d moves. Special tiles boost rack points!" % Balance.RACK_TOKEN_LIFE_MOVES, "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true)
+	left.add_child(hint)
+
+	magnify_panel = UI.panel("PreviewPanel")
+	magnify_panel.custom_minimum_size = Vector2(170, 0)
+	magnify_panel.visible = AppSettings.tile_magnifier
+	row.add_child(magnify_panel)
+	var mbox := UI.vbox(4)
+	mbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	magnify_panel.add_child(mbox)
+	mbox.add_child(UI.label("SELECTED", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	magnify_face = TextureRect.new()
+	magnify_face.custom_minimum_size = Vector2(120, 160)
+	magnify_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	magnify_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	magnify_face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mbox.add_child(magnify_face)
+	magnify_label = UI.label("Tap a tile", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
+	magnify_label.custom_minimum_size = Vector2(150, 0)
+	mbox.add_child(magnify_label)
+	_refresh_rack_ui()
+
+
 func _build_board(col: VBoxContainer) -> void:
 	var panel := UI.panel("BoardPanel")
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	panel.add_child(scroll)
 	board_view = BoardView.new()
 	board_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_view.tile_pressed.connect(_on_tile_pressed)
-	panel.add_child(board_view)
+	scroll.add_child(board_view)
 
 
 func _build_actions(col: VBoxContainer) -> void:
 	var row := UI.hbox(14)
 	col.add_child(row)
 
-	undo_button = UI.button("Undo", "res://assets/ui/icon_undo.svg", "SecondaryButton", 94)
+	undo_button = UI.button("Undo", "res://assets/ui/icon_undo.svg", "SecondaryButton", 104)
 	undo_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	undo_button.tooltip_text = "Unlimited"
 	undo_button.pressed.connect(_on_undo)
 	row.add_child(undo_button)
 
-	var hint := UI.button("Hint", "res://assets/ui/icon_hint.svg", "SecondaryButton", 94)
+	var hint := UI.button("Hint", "res://assets/ui/icon_hint.svg", "SecondaryButton", 104)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.tooltip_text = "Unlimited"
 	hint.pressed.connect(_on_hint)
 	row.add_child(hint)
 
-	var shuffle := UI.button("Shuffle", "res://assets/ui/icon_shuffle.svg", "SecondaryButton", 94)
+	var shuffle := UI.button("Shuffle", "res://assets/ui/icon_shuffle.svg", "SecondaryButton", 104)
 	shuffle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shuffle.tooltip_text = "Unlimited"
 	shuffle.pressed.connect(_on_shuffle)
@@ -259,6 +350,7 @@ func _load_board() -> bool:
 
 	if resume.is_empty():
 		tracker.reset()
+		_reset_rack()
 		SaveManager.clear_resume()
 	else:
 		if resume.has("board") and resume["board"] is Dictionary:
@@ -269,6 +361,7 @@ func _load_board() -> bool:
 				session_coins = maxi(0, int(resume.get("session_coins", 0)))
 				session_spin_bonus = maxi(0, int(resume.get("session_spin_bonus", 0)))
 				_load_history(resume.get("history", []))
+				_load_rack_state(resume)
 				if resume.get("tracker") is Dictionary:
 					tracker.apply_dict(resume["tracker"])
 					tracker.resume(Time.get_ticks_msec())
@@ -277,10 +370,15 @@ func _load_board() -> bool:
 			else:
 				push_warning("Ignoring invalid resume board for level %d" % level_id)
 				tracker.reset()
+				_reset_rack()
+		else:
+			_reset_rack()
 
 	board_view.build(model, layout, Economy.equipped_theme_id())
 	selected_tile = null
 	board_view.select_tile(null)
+	_update_magnifier(null)
+	_refresh_rack_ui()
 	_fever_active = tracker.is_fever(Time.get_ticks_msec())
 	celebration.set_fever(_fever_active)
 	_update_hud()
@@ -311,6 +409,8 @@ func _load_history(raw: Variant) -> void:
 			loaded["tracker"] = entry["tracker"].duplicate(true)
 		if entry.get("jackpot_pot") != null:
 			loaded["jackpot_pot"] = int(entry["jackpot_pot"])
+		if entry.get("rack") is Dictionary:
+			loaded["rack"] = (entry["rack"] as Dictionary).duplicate(true)
 		history.append(loaded)
 
 
@@ -355,6 +455,7 @@ func _on_tile_pressed(tile: MahjongTile) -> void:
 		selected_tile = tile
 		board_view.clear_hint()
 		board_view.select_tile(tile)
+		_update_magnifier(tile)
 		_show_matches_for(tile)
 		AudioManager.play_sfx("select")
 		return
@@ -372,6 +473,7 @@ func _on_tile_pressed(tile: MahjongTile) -> void:
 		board_view.shake(tile)
 		selected_tile = tile
 		board_view.select_tile(tile)
+		_update_magnifier(tile)
 		_show_matches_for(tile)
 
 
@@ -386,11 +488,13 @@ func _do_match(a: MahjongTile, b: MahjongTile) -> void:
 	selected_tile = null
 	board_view.select_tile(null)
 	board_view.clear_hint()
+	_update_magnifier(null)
 
 	var now := Time.get_ticks_msec()
 	var golden := (1 if a.bonus == "gold" else 0) + (1 if b.bonus == "gold" else 0)
 	var scatter := (1 if a.bonus == "scatter" else 0) + (1 if b.bonus == "scatter" else 0)
 	var tracker_before := tracker.to_dict()
+	var rack_before := _rack_state()
 	var pot_before := Economy.jackpot_pot()
 	var center := (board_view.tile_center(a) + board_view.tile_center(b)) * 0.5
 
@@ -415,16 +519,20 @@ func _do_match(a: MahjongTile, b: MahjongTile) -> void:
 	var fever_started := bool(result["fever_started"])
 	var base_points := int(round(float(Balance.POINTS_PER_MATCH) * float(result["multiplier"])))
 	var combo_points := int(result["combo_points"])
-	var total_points := base_points + combo_points
+	var rack_result := _apply_rack_match(a, b)
+	var rack_points := int(rack_result.get("points", 0))
+	var rack_coins := int(rack_result.get("coins", 0))
+	var total_points := base_points + combo_points + rack_points
 	var base_coins := Balance.coins_for_points(base_points)
 	var combo_coins := int(round(float(result["combo_coins"]) * (Balance.FEVER_COIN_MULT if fever_active else 1.0)))
-	var contribution := Balance.jackpot_contribution(base_coins + combo_coins)
+	var contribution := Balance.jackpot_contribution(base_coins + combo_coins + rack_coins)
 	Economy.contribute_jackpot(contribution, false)
 	var jackpot_amount := Economy.claim_jackpot() if bool(result["jackpot"]) else 0
-	var total_coins := base_coins + combo_coins + jackpot_amount
+	var total_coins := base_coins + combo_coins + rack_coins + jackpot_amount
 
 	score += total_points
 	session_coins += total_coins
+	_animate_score_gain()
 	history.append({
 		"a": a.slot_id,
 		"b": b.slot_id,
@@ -432,6 +540,7 @@ func _do_match(a: MahjongTile, b: MahjongTile) -> void:
 		"coins": total_coins,
 		"tracker": tracker_before,
 		"jackpot_pot": pot_before,
+		"rack": rack_before,
 	})
 	_bump_stat("matches")
 	_record_combo_progress(result, golden, scatter, jackpot_amount)
@@ -565,6 +674,7 @@ func _on_undo() -> void:
 	selected_tile = null
 	board_view.select_tile(null)
 	board_view.clear_hint()
+	_update_magnifier(null)
 
 	model.restore_pair(a, b)
 	board_view.restore_pair(a, b)
@@ -581,6 +691,8 @@ func _on_undo() -> void:
 		tracker.apply_dict(entry["tracker"])
 	else:
 		tracker.break_chain()
+	if entry.get("rack") is Dictionary:
+		_load_rack_state({"rack": entry["rack"]})
 	combo = tracker.chain
 	combo_timer = 0.0
 	var now := Time.get_ticks_msec()
@@ -901,6 +1013,7 @@ func _update_hud() -> void:
 		return
 	if score_label != null:
 		score_label.text = UI.format_number(score)
+		_style_score_label()
 	if time_label != null:
 		time_label.text = UI.format_time(elapsed)
 	if tiles_label != null:
@@ -912,6 +1025,7 @@ func _update_hud() -> void:
 		undo_button.disabled = history.is_empty()
 	if coin_label != null:
 		coin_label.text = UI.format_number(Economy.coins())
+	_refresh_rack_ui()
 
 
 func _update_combo() -> void:
@@ -974,6 +1088,7 @@ func _save_resume() -> void:
 		"session_coins": session_coins,
 		"session_spin_bonus": session_spin_bonus,
 		"tracker": tracker.to_dict(),
+		"rack": _rack_state(),
 		"saved_at": Time.get_unix_time_from_system(),
 	})
 
@@ -1004,3 +1119,277 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if model != null and not completed:
 			_save_resume()
+
+
+func _on_settings_changed() -> void:
+	UI.invalidate_theme()
+	theme = UI.theme()
+	if magnify_panel != null:
+		magnify_panel.visible = AppSettings.tile_magnifier
+	_update_magnifier(selected_tile)
+	if board_view != null:
+		board_view._layout_tiles()
+		board_view.queue_redraw()
+	_refresh_rack_ui()
+	_update_hud()
+
+
+func _reset_rack() -> void:
+	rack_slots.clear()
+	rack_effects = {"x2_moves": 0, "time_moves": 0, "wild_moves": 0}
+	rack_bonus_bank = 0
+	_refresh_rack_ui()
+
+
+func _rack_state() -> Dictionary:
+	return {
+		"slots": rack_slots.duplicate(true),
+		"effects": rack_effects.duplicate(true),
+		"bank": rack_bonus_bank,
+	}
+
+
+func _load_rack_state(source: Dictionary) -> void:
+	_reset_rack()
+	var rack = source.get("rack", {})
+	if not (rack is Dictionary):
+		_refresh_rack_ui()
+		return
+	var slots = rack.get("slots", [])
+	if slots is Array:
+		for s in slots:
+			if s is Dictionary:
+				rack_slots.append({
+					"face_id": str(s.get("face_id", "")),
+					"bonus": str(s.get("bonus", "")),
+					"age": int(s.get("age", 0)),
+				})
+	var effects = rack.get("effects", {})
+	if effects is Dictionary:
+		for k in rack_effects.keys():
+			rack_effects[k] = maxi(0, int(effects.get(k, rack_effects[k])))
+	rack_bonus_bank = maxi(0, int(rack.get("bank", 0)))
+	_refresh_rack_ui()
+
+
+func _apply_rack_match(a: MahjongTile, b: MahjongTile) -> Dictionary:
+	# Age existing tokens (expire by number of moves).
+	var next: Array = []
+	for slot in rack_slots:
+		var age := int(slot.get("age", 0)) + 1
+		var life := Balance.RACK_TOKEN_LIFE_MOVES
+		if int(rack_effects.get("time_moves", 0)) > 0:
+			life += Balance.RACK_SPECIAL_TIME_MOVES
+		if age < life:
+			slot["age"] = age
+			next.append(slot)
+	rack_slots = next
+
+	# Activate special effects from matched tiles (last X matches).
+	_apply_special_from_tile(a)
+	_apply_special_from_tile(b)
+
+	# Add new token for this match.
+	var token_bonus := ""
+	for t in [a, b]:
+		var bkind := str(t.bonus)
+		if not bkind.is_empty():
+			token_bonus = bkind
+			break
+	rack_slots.append({"face_id": a.face_id, "bonus": token_bonus, "age": 0})
+	if rack_slots.size() > Balance.RACK_SLOTS:
+		rack_slots = rack_slots.slice(rack_slots.size() - Balance.RACK_SLOTS, rack_slots.size())
+
+	# Score rack.
+	var mult := 1.0
+	if int(rack_effects.get("x2_moves", 0)) > 0:
+		mult += 1.0
+	var points := int(round(float(Balance.RACK_MATCH_BASE) * mult))
+	if int(rack_effects.get("wild_moves", 0)) > 0:
+		points += 150
+	rack_bonus_bank += points
+	var coins := maxi(0, int(round(float(points) * Balance.COINS_PER_POINT * 0.25)))
+
+	var filled := rack_slots.size() >= Balance.RACK_SLOTS
+	var fill_bonus := 0
+	if filled:
+		fill_bonus = Balance.RACK_FILL_BONUS + int(round(float(Balance.RACK_FILL_BONUS_PER_MULT) * mult))
+		points += fill_bonus
+		coins += maxi(1, int(round(float(fill_bonus) * Balance.COINS_PER_POINT * 0.25)))
+		rack_bonus_bank = 0
+		rack_slots.clear()
+		_show_rack_fill_bonus(fill_bonus)
+
+	# Consume effect durations (by matches).
+	for k in ["x2_moves", "time_moves", "wild_moves"]:
+		if int(rack_effects.get(k, 0)) > 0:
+			rack_effects[k] = int(rack_effects[k]) - 1
+
+	_refresh_rack_ui()
+	return {"points": points, "coins": coins, "filled": filled, "fill_bonus": fill_bonus, "mult": mult}
+
+
+func _apply_special_from_tile(tile: MahjongTile) -> void:
+	match str(tile.bonus):
+		"rack_x2":
+			rack_effects["x2_moves"] = maxi(int(rack_effects.get("x2_moves", 0)), Balance.RACK_SPECIAL_X2_MOVES)
+		"rack_time":
+			rack_effects["time_moves"] = maxi(int(rack_effects.get("time_moves", 0)), Balance.RACK_SPECIAL_TIME_MOVES)
+		"rack_wild":
+			rack_effects["wild_moves"] = maxi(int(rack_effects.get("wild_moves", 0)), Balance.RACK_SPECIAL_WILD_MOVES)
+		"gold":
+			# Small perk: keep rack warm for one more move.
+			if int(rack_effects.get("wild_moves", 0)) <= 0:
+				rack_effects["wild_moves"] = 1
+
+
+func _show_rack_fill_bonus(amount: int) -> void:
+	if board_view == null:
+		return
+	var center := board_view.size * 0.5
+	celebration.flash(UI.GOLD_LIGHT, 0.22, 0.35)
+	_spawn_score_popup(amount, center)
+	UI.toast(self, "RACK FULL! +%s BONUS" % UI.format_number(amount))
+	AudioManager.play_sfx("win", 1.15, 0.5)
+	AudioManager.haptic(35)
+
+
+func _refresh_rack_ui() -> void:
+	if rack_row == null:
+		return
+	for i in range(rack_row.get_child_count()):
+		var slot := rack_row.get_child(i) as PanelContainer
+		if slot == null:
+			continue
+		var center := slot.get_node_or_null("Center") as Control
+		if center == null:
+			continue
+		for c in center.get_children():
+			c.queue_free()
+		var base_sb = slot.get_theme_stylebox("panel")
+		var sb: StyleBoxFlat = (base_sb.duplicate() if base_sb != null else StyleBoxFlat.new())
+		if i < rack_slots.size():
+			var token: Dictionary = rack_slots[i]
+			sb.bg_color = Color(0.16, 0.12, 0.06, 0.96)
+			sb.border_color = UI.GOLD_LIGHT
+			sb.set_border_width_all(3)
+			var vb := VBoxContainer.new()
+			vb.alignment = BoxContainer.ALIGNMENT_CENTER
+			vb.add_theme_constant_override("separation", 2)
+			var face := TextureRect.new()
+			face.custom_minimum_size = Vector2(68, 82)
+			face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			var face_id := str(token.get("face_id", ""))
+			if not face_id.is_empty() and ResourceLoader.exists(MatchRules.face_texture_path(face_id)):
+				face.texture = load(MatchRules.face_texture_path(face_id))
+			vb.add_child(face)
+			var age := int(token.get("age", 0))
+			var life := Balance.RACK_TOKEN_LIFE_MOVES
+			if int(rack_effects.get("time_moves", 0)) > 0:
+				life += Balance.RACK_SPECIAL_TIME_MOVES
+			var left := maxi(0, life - age)
+			var moves_label := Label.new()
+			moves_label.text = "%d moves" % left
+			moves_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			moves_label.add_theme_font_size_override("font_size", 16)
+			moves_label.add_theme_color_override("font_color", UI.CREAM)
+			vb.add_child(moves_label)
+			center.add_child(vb)
+		else:
+			sb.bg_color = Color(1, 1, 1, 0.06)
+			sb.border_color = Color(UI.GOLD, 0.45)
+			sb.set_border_width_all(2)
+			var lbl := Label.new()
+			lbl.text = str(i + 1)
+			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			lbl.add_theme_font_size_override("font_size", 28)
+			lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.25))
+			center.add_child(lbl)
+		slot.add_theme_stylebox_override("panel", sb)
+
+	if rack_info_label != null:
+		var parts: Array = []
+		if int(rack_effects.get("x2_moves", 0)) > 0:
+			parts.append("RACK x2 (%d moves)" % int(rack_effects["x2_moves"]))
+		if int(rack_effects.get("time_moves", 0)) > 0:
+			parts.append("+TIME (%d moves)" % int(rack_effects["time_moves"]))
+		if int(rack_effects.get("wild_moves", 0)) > 0:
+			parts.append("WILD BONUS (%d moves)" % int(rack_effects["wild_moves"]))
+		if parts.is_empty():
+			rack_info_label.text = "Fill all %d slots for a BIG BONUS!" % Balance.RACK_SLOTS
+		else:
+			rack_info_label.text = "  •  ".join(parts)
+
+
+func _update_magnifier(tile: MahjongTile) -> void:
+	if magnify_panel == null:
+		return
+	magnify_panel.visible = AppSettings.tile_magnifier
+	if magnify_face == null or magnify_label == null:
+		return
+	if tile == null or not AppSettings.tile_magnifier:
+		magnify_face.texture = null
+		magnify_label.text = "Tap a tile"
+		return
+	if ResourceLoader.exists(MatchRules.face_texture_path(tile.face_id)):
+		magnify_face.texture = load(MatchRules.face_texture_path(tile.face_id))
+	var name := MatchRules.face_label(tile.face_id)
+	if not tile.bonus.is_empty():
+		name += "\n" + _bonus_name(tile.bonus)
+	magnify_label.text = name
+
+
+func _bonus_name(kind: String) -> String:
+	match str(kind):
+		"gold":
+			return "Gold bonus"
+		"scatter":
+			return "Lantern bonus"
+		"rack_x2":
+			return "Rack x2 for 3 matches"
+		"rack_time":
+			return "Rack +time for 2 matches"
+		"rack_wild":
+			return "Rack wild bonus for 2 matches"
+		_:
+			return str(kind).capitalize()
+
+
+var _score_pulse: Tween
+
+
+func _style_score_label() -> void:
+	if score_label == null:
+		return
+	var col := UI.GOLD_LIGHT
+	var font_size := 88
+	if score >= 15000:
+		col = Color("#FF6AD5")
+		font_size = 118
+	elif score >= 6000:
+		col = Color("#FFB347")
+		font_size = 106
+	elif score >= 2000:
+		col = Color("#FFE27A")
+		font_size = 96
+	score_label.add_theme_color_override("font_color", col)
+	score_label.add_theme_font_size_override("font_size", int(round(float(font_size) * AppSettings.text_scale())))
+
+
+func _animate_score_gain() -> void:
+	if score_label == null or AppSettings.reduce_motion:
+		return
+	if _score_pulse != null and _score_pulse.is_valid():
+		_score_pulse.kill()
+	score_label.pivot_offset = score_label.size * 0.5
+	score_label.scale = Vector2.ONE
+	_score_pulse = create_tween()
+	var bump := 1.08
+	if score >= 6000:
+		bump = 1.14
+	if score >= 15000:
+		bump = 1.22
+	_score_pulse.tween_property(score_label, "scale", Vector2(bump, bump), 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_score_pulse.tween_property(score_label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
