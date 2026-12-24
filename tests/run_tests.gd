@@ -25,6 +25,7 @@ func _run() -> void:
 	_test_prize_catalog()
 	_test_prize_manager()
 	_test_prize_migration()
+	_test_shaders()
 	print("")
 	if _failures == 0:
 		print("PASS: %d checks" % _checks)
@@ -73,6 +74,7 @@ func _reset_prize_test_state() -> void:
 	}
 	SaveManager.data["prize_vault"] = {
 		"keys": 0,
+		"boxes": [],
 		"free_keys": 0,
 		"free_boxes": 0,
 		"opens": 0,
@@ -82,10 +84,30 @@ func _reset_prize_test_state() -> void:
 			"epic": 0,
 			"legendary": 0,
 		},
+		"box_pity": {
+			"rare": 0,
+			"epic": 0,
+			"legendary": 0,
+		},
 		"migration_v2_done": true,
 	}
 	SaveManager.data["version"] = 2
 	SaveManager.save_game()
+
+
+func _test_shaders() -> void:
+	for path in [
+		"res://scenes/ui/shaders/radial_shine.gdshader",
+		"res://scenes/ui/shaders/sparkling_star.gdshader",
+		"res://scenes/ui/shaders/god_rays.gdshader",
+		"res://scenes/ui/shaders/rarity_aura.gdshader",
+		"res://scenes/ui/shaders/prize_foil.gdshader",
+		"res://scenes/ui/shaders/vault_glow.gdshader",
+	]:
+		_check(ResourceLoader.exists(path), "shader exists: %s" % path)
+		var shader: Variant = load(path)
+		_check(shader is Shader, "shader loads: %s" % path)
+	_check(ResourceLoader.exists("res://assets/ui/icon_key.svg"), "golden key icon exists")
 
 
 func _test_prize_catalog() -> void:
@@ -173,24 +195,62 @@ func _test_prize_manager() -> void:
 	_check_eq(int(odds["pity_rare"]), 5, "odds report rare pity")
 	_check_eq(int(odds["pity_epic"]), 20, "odds report epic pity")
 	_check_eq(int(odds["pity_legendary"]), 80, "odds report legendary pity")
+	_check_eq(odds["box_tiers"].size(), 4, "odds report four box tiers")
+	_check_eq(int(odds["box_pity_legendary"]), 24, "odds report legendary box pity")
 
-	# Buying keys spends J-coins; opening a box consumes a key but not coins.
+	# Harder levels shift box tier odds toward rarer boxes.
+	var early := PrizeManager.box_tier_weights(1)
+	var late := PrizeManager.box_tier_weights(150)
+	_check(float(early["common"]) > float(late["common"]), "later levels lower common box odds")
+	_check(float(late["legendary"]) > float(early["legendary"]), "later levels raise legendary box odds")
+	var weight_sum := 0.0
+	for tier in PrizeRarity.BOX_ORDER:
+		weight_sum += float(late[tier])
+	_check(is_equal_approx(weight_sum, 100.0), "box tier weights sum to 100")
+
+	# Level clears and replays each award a key and a queued box.
+	var earned := PrizeManager.award_level_box(150, true)
+	_check(PrizeRarity.BOX_ORDER.has(str(earned["tier"])), "level clear awards a valid box tier")
+	_check_eq(PrizeManager.keys(), 1, "level clear awards one key")
+	_check_eq(PrizeManager.next_box_tier(), str(earned["tier"]), "earned box is queued first")
+	var replay := PrizeManager.award_level_box(1, false)
+	_check_eq(PrizeManager.keys(), 2, "replay also awards a box")
+	_check_eq(PrizeManager.free_keys(), 0, "level boxes are not freebies")
+
+	# Only a single key purchase is available.
 	SaveManager.data["coins"] = 1500
 	SaveManager.data["prize_vault"]["keys"] = 0
+	SaveManager.data["prize_vault"]["boxes"] = []
 	SaveManager.data["prize_vault"]["free_keys"] = 0
 	SaveManager.data["prize_vault"]["free_boxes"] = 0
 	SaveManager.save_game()
+	_check(not PrizeManager.buy_keys(5), "bulk five-key purchase is removed")
+	_check_eq(Economy.coins(), 1500, "rejected bulk purchase spends nothing")
 	_check(PrizeManager.buy_keys(1), "buy_keys(1) succeeds with enough coins")
 	_check_eq(Economy.coins(), 0, "buying a key spends 1500 J-coins")
 	_check_eq(PrizeManager.keys(), 1, "buying a key adds one key")
 	var paid_result := PrizeManager.open_box()
 	_check(not paid_result.is_empty(), "opening with a bought key returns a result")
 	_check(not bool(paid_result.get("used_free_key", paid_result.get("used_free_box", true))), "bought key is not marked free")
+	_check(PrizeRarity.BOX_ORDER.has(str(paid_result.get("box_tier", ""))), "open result reports the box tier")
 	_check_eq(PrizeManager.keys(), 0, "opening a box consumes one key")
 	_check_eq(Economy.coins(), 0, "opening a box does not spend J-coins")
 	_check(PrizeCatalog.find(str(paid_result.get("id", ""))).size() > 0, "opened prize exists in catalog")
 	_check(paid_result.has("keys_remaining"), "open result reports keys remaining")
 	_check(PrizeManager.owns(str(paid_result.get("id", ""))) or bool(paid_result.get("duplicate", false)), "opened prize is owned or refunded as duplicate")
+
+	# Item pity counters advance or reset based on the opened rarity.
+	var opened_rarity := str(paid_result.get("rarity", "common"))
+	var pity: Dictionary = SaveManager.data.get("prize_vault", {}).get("pity", {})
+	if PrizeRarity.is_at_least(opened_rarity, "rare"):
+		_check_eq(int(pity.get("rare", -1)), 0, "rare pity resets on rare+")
+	if PrizeRarity.is_at_least(opened_rarity, "epic"):
+		_check_eq(int(pity.get("epic", -1)), 0, "epic pity resets on epic+")
+	if PrizeRarity.is_at_least(opened_rarity, "legendary"):
+		_check_eq(int(pity.get("legendary", -1)), 0, "legendary pity resets on legendary")
+	for key in ["rare", "epic", "legendary"]:
+		if not PrizeRarity.is_at_least(opened_rarity, key):
+			_check(int(pity.get(key, 0)) >= 1, "non-guaranteed pity counters advance: %s" % key)
 
 	# Free key path.
 	PrizeManager.add_free_keys(1)
@@ -204,19 +264,27 @@ func _test_prize_manager() -> void:
 	_check_eq(Economy.coins(), 0, "free key does not spend coins")
 	_check_eq(PrizeManager.keys(), 0, "free key is consumed")
 
-	# Pity counters.
-	var opened_rarity := str(paid_result.get("rarity", "common"))
-	var pity: Dictionary = SaveManager.data.get("prize_vault", {}).get("pity", {})
-	if PrizeRarity.is_at_least(opened_rarity, "rare"):
-		_check_eq(int(pity.get("rare", -1)), 0, "rare pity resets on rare+")
-	if PrizeRarity.is_at_least(opened_rarity, "epic"):
-		_check_eq(int(pity.get("epic", -1)), 0, "epic pity resets on epic+")
-	if PrizeRarity.is_at_least(opened_rarity, "legendary"):
-		_check_eq(int(pity.get("legendary", -1)), 0, "legendary pity resets on legendary")
-	for key in ["rare", "epic", "legendary"]:
-		if not PrizeRarity.is_at_least(opened_rarity, key):
-			_check(int(pity.get(key, 0)) >= 1, "non-guaranteed pity counters advance: %s" % key)
+	# Box rarity guarantees minimum item rarity.
+	SaveManager.data["prize_vault"]["boxes"] = ["rare", "epic", "legendary"]
+	SaveManager.data["prize_vault"]["free_keys"] = 0
+	SaveManager.data["prize_vault"]["free_boxes"] = 0
+	SaveManager.data["prize_vault"]["pity"] = {"rare": 0, "epic": 0, "legendary": 0}
+	SaveManager.save_game()
+	var rare_result := PrizeManager.open_box()
+	_check(PrizeRarity.is_at_least(str(rare_result.get("rarity", "common")), "rare"), "rare box guarantees rare+ item")
+	var epic_result := PrizeManager.open_box()
+	_check(PrizeRarity.is_at_least(str(epic_result.get("rarity", "common")), "epic"), "epic box guarantees epic+ item")
+	var legendary_result := PrizeManager.open_box()
+	_check_eq(str(legendary_result.get("rarity", "common")), "legendary", "legendary box guarantees a legendary item")
 
+	# Box-tier pity guarantees better boxes over time.
+	SaveManager.data["prize_vault"]["boxes"] = []
+	SaveManager.data["prize_vault"]["box_pity"] = {"rare": 3, "epic": 0, "legendary": 0}
+	SaveManager.save_game()
+	var pity_tier := PrizeManager.roll_box_tier(1)
+	_check(PrizeRarity.is_at_least(pity_tier, "rare"), "box pity forces rare+ box tier")
+
+	# Item pity guarantee.
 	SaveManager.data["prize_vault"]["pity"] = {"rare": 4, "epic": 0, "legendary": 0}
 	SaveManager.save_game()
 	PrizeManager.set_seed(77)
@@ -225,7 +293,7 @@ func _test_prize_manager() -> void:
 
 	# Duplicate path: own every non-starter prize so the next open must refund.
 	SaveManager.data["coins"] = 0
-	SaveManager.data["prize_vault"]["keys"] = 1
+	SaveManager.data["prize_vault"]["boxes"] = ["legendary"]
 	SaveManager.data["prize_vault"]["free_keys"] = 0
 	SaveManager.data["prize_vault"]["free_boxes"] = 0
 	SaveManager.data["unlocks"] = {

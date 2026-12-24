@@ -23,6 +23,7 @@ var paused := false
 var tracker: ComboTracker
 var celebration: Celebration
 
+var _earned_box_tier := ""
 var _time_accum := 0.0
 var _hint_timer := 0.0
 var _fever_active := false
@@ -663,6 +664,8 @@ func _on_level_clear() -> void:
 	if stars >= 3:
 		SaveManager.unlock_achievement("three_stars")
 	SaveManager.record_level_result(level_id, stars, score, first_clear)
+	var awarded := PrizeManager.award_level_box(level_id, first_clear)
+	_earned_box_tier = str(awarded.get("tier", "common"))
 	SaveManager.clear_resume()
 	_update_hud()
 	_update_casino_hud(Time.get_ticks_msec())
@@ -670,7 +673,7 @@ func _on_level_clear() -> void:
 	await get_tree().create_timer(0.5).timeout
 	_run_bonus_spin()
 	await get_tree().create_timer(0.95).timeout
-	_show_results(stars, bonus, first_clear)
+	_show_results(stars, bonus, first_clear, _earned_box_tier)
 
 
 func _run_bonus_spin() -> void:
@@ -708,7 +711,7 @@ func _run_bonus_spin() -> void:
 	_update_hud()
 
 
-func _show_results(stars: int, bonus: int, first_clear: bool) -> void:
+func _show_results(stars: int, bonus: int, first_clear: bool, box_tier: String = "") -> void:
 	celebration.clear_transient()
 	_fever_active = false
 	paused = true
@@ -744,6 +747,14 @@ func _show_results(stars: int, bonus: int, first_clear: bool) -> void:
 	var bonus_label := "First clear bonus  +%s" % UI.format_number(Balance.COMPLETION_COIN_BONUS) if first_clear else "Replay bonus  +%s" % UI.format_number(Balance.REPLAY_COMPLETION_BONUS)
 	var bonus_text := UI.label(bonus_label, "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	content.add_child(bonus_text)
+
+	if not box_tier.is_empty():
+		var box_row := UI.panel("PillPanel")
+		var box_inner := UI.hbox(12, BoxContainer.ALIGNMENT_CENTER)
+		box_row.add_child(box_inner)
+		box_inner.add_child(UI.icon("res://assets/ui/icon_key.svg", 42))
+		box_inner.add_child(UI.label("Prize box earned · %s" % PrizeRarity.box_label(box_tier), "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER))
+		content.add_child(box_row)
 
 	var row := UI.modal_buttons(content)
 	if not is_final:

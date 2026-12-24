@@ -201,14 +201,14 @@ func _scene_prize_reveal() -> void:
 		"category": "tileset",
 		"rarity": "legendary",
 		"asset_path": "res://assets/tiles/tile_base_royalflush.svg",
+		"box_tier": "legendary",
 		"duplicate": false,
 		"refund": 0,
 		"used_free_key": true,
 		"keys_remaining": 3,
 	}
-	# Fire-and-forget reveal (do not await close lifecycle).
-	screen._show_reveal(result)
-	await _settle(16)
+	screen._spawn_stage(result)
+	await _settle(24)
 
 
 func _scene_vault() -> void:

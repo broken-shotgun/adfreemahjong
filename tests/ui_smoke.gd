@@ -91,11 +91,13 @@ func _reset_prize_ui_state() -> void:
 	}
 	SaveManager.data["prize_vault"] = {
 		"keys": 0,
+		"boxes": [],
 		"free_keys": 0,
 		"free_boxes": 0,
 		"opens": 0,
 		"duplicates": 0,
 		"pity": {"rare": 0, "epic": 0, "legendary": 0},
+		"box_pity": {"rare": 0, "epic": 0, "legendary": 0},
 		"migration_v2_done": true,
 	}
 	SaveManager.data["version"] = 2
@@ -156,6 +158,8 @@ func _test_prize_unboxing_flow() -> void:
 	SaveManager.data["coins"] = 3000
 	SaveManager.save_game()
 	PrizeManager.set_seed(20261219)
+	var motion_before := AppSettings.reduce_motion
+	AppSettings.set_reduce_motion(true)
 
 	vp = _make_viewport()
 	var screen: Node = load("res://scenes/prize_unboxing.tscn").instantiate()
@@ -164,43 +168,45 @@ func _test_prize_unboxing_flow() -> void:
 
 	_check(screen.coin_label != null, "prize screen shows coin label")
 	_check(screen.key_label != null, "prize screen shows key label")
-	_check(screen.buy_one_key != null, "prize screen exposes buy one key button")
-	_check(screen.buy_five_keys != null, "prize screen exposes buy five keys button")
-	_check(screen.unlock_one != null, "prize screen exposes unlock one box button")
-	_check(screen.unlock_five != null, "prize screen exposes unlock five boxes button")
+	_check_eq(screen.key_label.text, "x 0", "key counter starts empty")
+	_check(screen.buy_button != null, "prize screen exposes buy one key button")
+	_check(screen.unlock_button != null, "prize screen exposes unlock one box button")
+	_check(not screen.has_method("_buy_five_keys") and not screen.has_method("_unlock_boxes"), "bulk 5-key buttons are removed")
 
 	var coins_before := Economy.coins()
-	screen._buy_keys(1)
+	screen._buy_key()
 	await _settle()
 	_check_eq(Economy.coins(), coins_before - 1500, "buying a key spends J-coins")
 	_check_eq(PrizeManager.keys(), 1, "buying a key adds a key")
+	_check(screen.key_label.text.begins_with("x 1"), "key counter updates after buying")
 
 	var opens_before := int(SaveManager.data.get("prize_vault", {}).get("opens", 0))
-	var keys_before_unlock := PrizeManager.keys()
 	var coins_before_unlock := Economy.coins()
-	screen._unlock_boxes(1)
-	await _settle()
+	screen._unlock_box()
 	await _settle()
 
 	_check_eq(int(SaveManager.data.get("prize_vault", {}).get("opens", 0)), opens_before + 1, "unlocking one box records one open")
-	_check_eq(PrizeManager.keys(), keys_before_unlock - 1, "unlocking one box consumes a key")
+	_check_eq(PrizeManager.keys(), 0, "unlocking one box consumes a key")
 	_check_eq(Economy.coins(), coins_before_unlock, "unlocking a box does not spend extra J-coins")
 
-	var owned_or_refunded := false
-	for item in PrizeCatalog.all():
-		var id := str(item.get("id", ""))
-		if PrizeCatalog.is_starter(id):
-			continue
-		if PrizeManager.owns(id):
-			owned_or_refunded = true
-			break
-	if not owned_or_refunded:
-		owned_or_refunded = int(SaveManager.data.get("prize_vault", {}).get("duplicates", 0)) > 0
-	_check(owned_or_refunded, "unlocking a box yields an owned prize or a duplicate refund")
+	var stage := _find_stage_layer(screen)
+	_check(stage != null, "unlocking a box opens the reveal stage")
+	if stage != null:
+		var labels := _all_label_text(stage)
+		_check("PRIZE UNLOCKED" in labels or "DUPLICATE PRIZE" in labels, "reveal stage shows the result heading")
+		_check("Added to your vault" in labels or "J-coins consolation" in labels, "reveal stage explains unlock or duplicate refund")
+		var close_btn := _find_close_button(stage)
+		_check(close_btn != null, "reveal stage has an X dismiss button")
+		_check_stage_layout(stage, close_btn)
+		if close_btn != null:
+			close_btn.pressed.emit()
+			await _wait_stage_closed()
+	_check(_find_stage_layer(screen) == null, "X dismisses the reveal stage")
+	_check(not screen._busy, "dismissing the stage resets the box stage")
+	_check_eq(screen.key_label.text, "x 0", "key counter stays accurate after dismissal")
 
-	_close_all_modals(screen)
-	await _settle()
 	await _free_viewport()
+	AppSettings.set_reduce_motion(motion_before)
 	_restore_save_data(snapshot)
 
 
@@ -260,32 +266,62 @@ func _test_reduced_motion_reveal() -> void:
 		"category": "tileset",
 		"rarity": "legendary",
 		"asset_path": "res://assets/tiles/tile_base_royalflush.svg",
+		"box_tier": "legendary",
 		"duplicate": false,
 		"refund": 0,
 		"used_free_key": true,
 		"keys_remaining": 0,
 	}
-	# Start reveal without awaiting its button-close lifecycle; inspect modal after a frame.
-	var reveal_task := screen._show_reveal(result)
-	await get_tree().process_frame
-	await get_tree().process_frame
-
-	var modal := _find_modal_layer(screen)
-	_check(modal != null, "reduced-motion reveal opens a modal")
-	if modal != null:
-		var labels := _all_label_text(modal)
-		_check("Royal Flush" in labels, "reduced-motion reveal shows prize name")
-		_check(("PRIZE UNLOCKED" in labels) or ("DUPLICATE REFUND" in labels), "reduced-motion reveal shows result heading")
-	_close_all_modals(screen)
+	screen._spawn_stage(result)
 	await _settle()
-	if reveal_task is GDScriptFunctionState:
-		# Let the awaiting reveal coroutine observe closure on next frames.
-		await get_tree().process_frame
-		await get_tree().process_frame
+
+	var stage := _find_stage_layer(screen)
+	_check(stage != null, "reduced-motion reveal opens the prize stage")
+	if stage != null:
+		var labels := _all_label_text(stage)
+		_check("Royal Flush" in labels, "reduced-motion reveal shows prize name")
+		_check("PRIZE UNLOCKED" in labels, "reduced-motion reveal shows result heading")
+		_check("LEGENDARY BOX" in labels, "reduced-motion reveal shows the box tier")
+		_scan(stage)
+		var close_btn := _find_close_button(stage)
+		_check_stage_layout(stage, close_btn)
+		if close_btn != null:
+			close_btn.pressed.emit()
+			await _wait_stage_closed()
+	_check(_find_stage_layer(screen) == null, "reduced-motion stage closes with X")
 
 	await _free_viewport()
 	AppSettings.set_reduce_motion(motion_before)
 	_restore_save_data(snapshot)
+
+
+func _find_close_button(root: Node) -> Button:
+	if root is Button and root.name == "CloseButton":
+		return root as Button
+	for child in root.get_children():
+		var found := _find_close_button(child)
+		if found != null:
+			return found
+	return null
+
+
+func _check_stage_layout(stage: Control, close_btn: Button) -> void:
+	if close_btn != null:
+		_check_eq(close_btn.text, "", "X dismiss button shows only one X (icon, no text)")
+		_check(close_btn.icon != null, "X dismiss button uses the close icon")
+		_check_eq(close_btn.icon_alignment, HORIZONTAL_ALIGNMENT_CENTER, "X icon is centered in the button")
+		_check(close_btn.size.x <= 140.0 and close_btn.size.y <= 140.0, "X button fits its icon tightly")
+		var btn_rect := close_btn.get_global_rect()
+		_check(btn_rect.end.y >= stage.size.y - 70.0, "X dismiss button is anchored near the bottom of the screen")
+		_check(absf(btn_rect.get_center().x - stage.size.x * 0.5) < 6.0, "X dismiss button is horizontally centered")
+	var header := stage.find_child("StageHeader", true, false) as Control
+	var preview := stage.find_child("StagePreview", true, false) as Control
+	if header != null and preview != null:
+		_check(preview.get_global_rect().position.y > header.get_global_rect().end.y, "prize preview stays below the reveal header")
+		var frame := preview.get_child(0) as Control
+		var art := frame.find_child("HBoxContainer", true, false) as Control
+		if frame != null and art != null:
+			_check(art.get_global_rect().get_center().distance_to(frame.get_global_rect().get_center()) < 8.0, "prize preview is centered in the box window")
 
 
 func _find_button(root: Node, text: String) -> Button:
@@ -293,6 +329,21 @@ func _find_button(root: Node, text: String) -> Button:
 		return root as Button
 	for child in root.get_children():
 		var found := _find_button(child, text)
+		if found != null:
+			return found
+	return null
+
+
+func _wait_stage_closed() -> void:
+	await get_tree().create_timer(0.3).timeout
+	await _settle()
+
+
+func _find_stage_layer(root: Node) -> Control:
+	if root is Control and root.name == "PrizeStage":
+		return root as Control
+	for child in root.get_children():
+		var found := _find_stage_layer(child)
 		if found != null:
 			return found
 	return null
@@ -557,6 +608,8 @@ func _test_level_completion() -> void:
 	_check("Arrangement Complete" in modal_text, "results modal shows the completion title")
 	_check("Bonus spin" in modal_text, "results modal shows the bonus spin")
 	_check("J-coins earned" in modal_text, "results modal shows earned J-coins")
+	_check("Prize box earned" in modal_text, "results modal shows the earned prize box tier")
+	_check(PrizeManager.keys() > 0, "completing a level grants a key and a box")
 	await _free_viewport()
 
 
@@ -659,7 +712,7 @@ func _scan_node(node: Node, viewport_rect: Rect2) -> void:
 		var control := node as Control
 		if control.visible and control.size.x > 0.5 and control.size.y > 0.5:
 			var rect := control.get_global_rect()
-			if not _has_scroll_ancestor(control):
+			if not _has_clipping_ancestor(control):
 				if not _inside(rect, viewport_rect, 2.0):
 					_fail("%s extends outside the screen: %s" % [_describe(control), str(rect)])
 			var parent := control.get_parent()
@@ -700,10 +753,12 @@ func _inside(inner: Rect2, outer: Rect2, tolerance: float) -> bool:
 		and inner.end.y <= outer.end.y + tolerance
 
 
-func _has_scroll_ancestor(control: Control) -> bool:
+func _has_clipping_ancestor(control: Control) -> bool:
 	var node := control.get_parent()
 	while node != null:
 		if node is ScrollContainer:
+			return true
+		if node is Control and (node as Control).clip_contents:
 			return true
 		node = node.get_parent()
 	return false
@@ -722,6 +777,12 @@ func _check(condition: bool, message: String) -> void:
 	checks += 1
 	if not condition:
 		_fail(message)
+
+
+func _check_eq(actual: Variant, expected: Variant, message: String) -> void:
+	checks += 1
+	if actual != expected:
+		_fail("%s (expected %s, got %s)" % [message, str(expected), str(actual)])
 
 
 func _fail(message: String) -> void:

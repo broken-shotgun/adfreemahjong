@@ -61,6 +61,7 @@ static func _build_theme() -> Theme:
 	_label_variation(t, "PopupLabel", heading_bold, 44, GOLD_LIGHT, true)
 	_label_variation(t, "MegaLabel", heading_bold, 76, GOLD_LIGHT, true)
 	_label_variation(t, "JackpotLabel", heading_bold, 54, GOLD_LIGHT, true)
+	_label_variation(t, "KeyCountLabel", heading_bold, 76, GOLD_LIGHT, true)
 	_label_variation(t, "FeverLabel", heading_bold, 30, DANGER, true)
 	_label_variation(t, "ChipLabel", body, 24, CREAM, true)
 	_label_variation(t, "DangerLabel", body, 28, DANGER)
@@ -580,7 +581,7 @@ static func apply_jackpot_shader(target: Label, speed: float = 3.0) -> void:
 
 
 static func prize_preview(prize: Dictionary, width: float = 220.0) -> Control:
-	var holder := Control.new()
+	var holder := CenterContainer.new()
 	holder.custom_minimum_size = Vector2(width, width * 0.75)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var prize_id := str(prize.get("id", ""))
@@ -596,7 +597,7 @@ static func prize_preview(prize: Dictionary, width: float = 220.0) -> Control:
 		tex.texture = load(path)
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tex.custom_minimum_size = holder.custom_minimum_size
 		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(tex)
 	return holder

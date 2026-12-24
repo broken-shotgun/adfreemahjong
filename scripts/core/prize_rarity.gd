@@ -2,6 +2,14 @@ class_name PrizeRarity
 extends RefCounted
 
 const ORDER := ["common", "uncommon", "rare", "epic", "legendary"]
+const BOX_ORDER := ["common", "rare", "epic", "legendary"]
+
+const BOX_LABELS := {
+	"common": "COMMON BOX",
+	"rare": "RARE BOX",
+	"epic": "EPIC BOX",
+	"legendary": "LEGENDARY BOX",
+}
 
 const LABELS := {
 	"common": "Common",
@@ -55,6 +63,24 @@ const DUPLICATE_REFUNDS := {
 static func normalize(rarity: String) -> String:
 	var key := rarity.to_lower()
 	return key if ORDER.has(key) else "common"
+
+
+static func normalize_box(tier: String) -> String:
+	var key := tier.to_lower()
+	return key if BOX_ORDER.has(key) else "common"
+
+
+static func box_label(tier: String) -> String:
+	return str(BOX_LABELS.get(normalize_box(tier), "COMMON BOX"))
+
+
+static func box_color(tier: String) -> Color:
+	return color(normalize_box(tier))
+
+
+static func box_glow(tier: String) -> float:
+	var key := normalize_box(tier)
+	return glow(key) + (0.35 if key == "legendary" else 0.12)
 
 
 static func index(rarity: String) -> int:

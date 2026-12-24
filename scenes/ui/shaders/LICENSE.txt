@@ -1,0 +1,18 @@
+Godot Shaders — CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+radial_shine.gdshader
+  Adapted from "[2D]Radial Shine ver 1.0" by ohmygodUnderATK
+  https://godotshaders.com/shader/radial-shine-ver-1-0/
+
+sparkling_star.gdshader
+  Adapted from "[2D] Sparkling star effect ver 2.1" by ohmygodUnderATK
+  https://godotshaders.com/shader/2d-sparkling-star-effect-ver-2-0/
+
+god_rays.gdshader
+  Adapted from "God rays" by pend00 (with Godot 4 compatibility fixes)
+  https://godotshaders.com/shader/god-rays/
+
+The shader code and snippets from godotshaders.com are released under CC0 and
+may be used freely without the author's permission. Images and videos depicted
+on the site are not covered by this license.

@@ -2,7 +2,9 @@ extends Node
 
 signal prize_opened(result: Dictionary)
 signal keys_changed(count: int)
+signal boxes_changed
 signal free_boxes_changed(count: int)
+signal box_earned(tier: String, level_id: int)
 signal migration_completed(refund: Dictionary)
 
 const KEY_COST := 1500
@@ -10,6 +12,17 @@ const BOX_COST := KEY_COST
 const PITY_RARE := 5
 const PITY_EPIC := 20
 const PITY_LEGENDARY := 80
+const BOX_PITY_RARE := 4
+const BOX_PITY_EPIC := 10
+const BOX_PITY_LEGENDARY := 24
+
+# Box tier odds by level difficulty ( interpolated across four anchors ).
+const BOX_TIER_ANCHORS := [
+	[0.0, {"common": 76.0, "rare": 20.0, "epic": 4.0, "legendary": 0.0}],
+	[0.33, {"common": 45.0, "rare": 38.0, "epic": 15.0, "legendary": 2.0}],
+	[0.66, {"common": 20.0, "rare": 36.0, "epic": 32.0, "legendary": 12.0}],
+	[1.0, {"common": 5.0, "rare": 20.0, "epic": 45.0, "legendary": 30.0}],
+]
 
 var _rng := RandomNumberGenerator.new()
 
@@ -23,9 +36,17 @@ func _ready() -> void:
 func _ensure_vault() -> void:
 	var vault: Dictionary = SaveManager.data.get("prize_vault", {})
 	var legacy_free := maxi(0, int(vault.get("free_boxes", 0)))
-	var key_count := maxi(0, int(vault.get("keys", legacy_free)))
-	var complimentary := clampi(int(vault.get("free_keys", legacy_free)), 0, key_count)
-	vault["keys"] = key_count
+	var legacy_keys := maxi(0, int(vault.get("keys", legacy_free)))
+	var boxes: Array = []
+	if vault.has("boxes") and vault["boxes"] is Array:
+		for item in vault["boxes"]:
+			boxes.append(PrizeRarity.normalize_box(str(item)))
+	else:
+		for i in range(legacy_keys):
+			boxes.append("common")
+	vault["boxes"] = boxes
+	vault["keys"] = boxes.size()
+	var complimentary := clampi(int(vault.get("free_keys", legacy_free)), 0, boxes.size())
 	vault["free_keys"] = complimentary
 	vault["free_boxes"] = complimentary
 	if not vault.has("opens"):
@@ -39,6 +60,11 @@ func _ensure_vault() -> void:
 		if not pity.has(key):
 			pity[key] = 0
 	vault["pity"] = pity
+	var box_pity: Dictionary = vault.get("box_pity", {})
+	for key in ["rare", "epic", "legendary"]:
+		if not box_pity.has(key):
+			box_pity[key] = 0
+	vault["box_pity"] = box_pity
 	SaveManager.data["prize_vault"] = vault
 
 
@@ -52,7 +78,22 @@ func set_seed(seed_value: int) -> void:
 
 
 func keys() -> int:
-	return maxi(0, int(vault_data().get("keys", 0)))
+	return box_tiers().size()
+
+
+func box_tiers() -> Array:
+	var raw: Variant = vault_data().get("boxes", [])
+	if not (raw is Array):
+		return []
+	var out: Array = []
+	for item in raw:
+		out.append(PrizeRarity.normalize_box(str(item)))
+	return out
+
+
+func next_box_tier() -> String:
+	var tiers := box_tiers()
+	return str(tiers[0]) if not tiers.is_empty() else "common"
 
 
 func free_keys() -> int:
@@ -64,34 +105,141 @@ func free_boxes() -> int:
 	return free_keys()
 
 
-func buy_keys(count: int = 1) -> bool:
-	if count <= 0:
-		return false
-	var cost := KEY_COST * count
-	if not Economy.spend(cost):
-		return false
+func highest_cleared_level() -> int:
+	var levels: Dictionary = SaveManager.data.get("progress", {}).get("levels", {})
+	var best := 1
+	for key in levels.keys():
+		var entry: Variant = levels[key]
+		if entry is Dictionary and bool(entry.get("cleared", false)):
+			best = maxi(best, int(key))
+	return best
+
+
+func box_tier_weights(level_id: int) -> Dictionary:
+	var total_levels := maxi(1, LevelCatalog.level_count())
+	var d := clampf(float(clampi(level_id, 1, total_levels) - 1) / maxf(1.0, float(total_levels - 1)), 0.0, 1.0)
+	var lower: Array = BOX_TIER_ANCHORS[0]
+	var upper: Array = BOX_TIER_ANCHORS[BOX_TIER_ANCHORS.size() - 1]
+	for i in range(BOX_TIER_ANCHORS.size() - 1):
+		if d <= float(BOX_TIER_ANCHORS[i + 1][0]):
+			lower = BOX_TIER_ANCHORS[i]
+			upper = BOX_TIER_ANCHORS[i + 1]
+			break
+	var span := maxf(0.0001, float(upper[0]) - float(lower[0]))
+	var t := clampf((d - float(lower[0])) / span, 0.0, 1.0)
+	var weights: Dictionary = {}
+	var sum := 0.0
+	for tier in PrizeRarity.BOX_ORDER:
+		var value := lerpf(float(lower[1][tier]), float(upper[1][tier]), t)
+		weights[tier] = value
+		sum += value
+	if sum <= 0.0:
+		return {"common": 100.0, "rare": 0.0, "epic": 0.0, "legendary": 0.0}
+	for tier in weights.keys():
+		weights[tier] = float(weights[tier]) / sum * 100.0
+	return weights
+
+
+func roll_box_tier(level_id: int) -> String:
+	_ensure_vault()
+	var box_pity: Dictionary = vault_data().get("box_pity", {})
+	var allowed: Array = []
+	if int(box_pity.get("legendary", 0)) >= BOX_PITY_LEGENDARY - 1:
+		allowed = ["legendary"]
+	elif int(box_pity.get("epic", 0)) >= BOX_PITY_EPIC - 1:
+		allowed = ["epic", "legendary"]
+	elif int(box_pity.get("rare", 0)) >= BOX_PITY_RARE - 1:
+		allowed = ["rare", "epic", "legendary"]
+	else:
+		allowed = PrizeRarity.BOX_ORDER.duplicate()
+	var tier := _weighted_box(allowed, box_tier_weights(level_id))
+	_apply_box_pity(tier)
+	return tier
+
+
+func _apply_pity(rarity: String) -> void:
 	var vault := vault_data()
-	vault["keys"] = keys() + count
-	vault["free_keys"] = free_keys()
-	vault["free_boxes"] = free_keys()
+	var pity: Dictionary = vault.get("pity", {})
+	pity["rare"] = 0 if PrizeRarity.is_at_least(rarity, "rare") else int(pity.get("rare", 0)) + 1
+	pity["epic"] = 0 if PrizeRarity.is_at_least(rarity, "epic") else int(pity.get("epic", 0)) + 1
+	pity["legendary"] = 0 if PrizeRarity.is_at_least(rarity, "legendary") else int(pity.get("legendary", 0)) + 1
+	vault["pity"] = pity
+	SaveManager.data["prize_vault"] = vault
+
+
+func _apply_box_pity(tier: String) -> void:
+	var vault := vault_data()
+	var box_pity: Dictionary = vault.get("box_pity", {})
+	box_pity["rare"] = 0 if PrizeRarity.is_at_least(tier, "rare") else int(box_pity.get("rare", 0)) + 1
+	box_pity["epic"] = 0 if PrizeRarity.is_at_least(tier, "epic") else int(box_pity.get("epic", 0)) + 1
+	box_pity["legendary"] = 0 if tier == "legendary" else int(box_pity.get("legendary", 0)) + 1
+	vault["box_pity"] = box_pity
+	SaveManager.data["prize_vault"] = vault
+
+
+func _weighted_box(allowed: Array, weights: Dictionary) -> String:
+	var total := 0.0
+	for tier in allowed:
+		total += maxf(0.0, float(weights.get(tier, 0.0)))
+	if total <= 0.0:
+		return "rare" if allowed.has("rare") else str(allowed[0])
+	var pick := _rng.randf_range(0.0, total)
+	for tier in allowed:
+		pick -= maxf(0.0, float(weights.get(tier, 0.0)))
+		if pick <= 0.0:
+			return str(tier)
+	return str(allowed[allowed.size() - 1])
+
+
+func award_level_box(level_id: int, first_clear: bool = true) -> Dictionary:
+	var tier := roll_box_tier(level_id)
+	_append_boxes([tier], false)
+	box_earned.emit(tier, level_id)
+	return {
+		"tier": tier,
+		"level_id": level_id,
+		"first_clear": first_clear,
+		"keys_remaining": keys(),
+	}
+
+
+func _append_boxes(tiers: Array, free: bool) -> void:
+	if tiers.is_empty():
+		return
+	var vault := vault_data()
+	var boxes: Array = vault.get("boxes", [])
+	for tier in tiers:
+		boxes.append(PrizeRarity.normalize_box(str(tier)))
+	vault["boxes"] = boxes
+	vault["keys"] = boxes.size()
+	if free:
+		vault["free_keys"] = mini(int(vault.get("free_keys", 0)) + tiers.size(), boxes.size())
+		vault["free_boxes"] = vault["free_keys"]
 	SaveManager.data["prize_vault"] = vault
 	SaveManager.save_game()
 	keys_changed.emit(keys())
+	boxes_changed.emit()
+	if free:
+		free_boxes_changed.emit(free_keys())
+
+
+func buy_keys(count: int = 1) -> bool:
+	if count != 1:
+		return false
+	if not Economy.spend(KEY_COST):
+		return false
+	var tier := roll_box_tier(highest_cleared_level())
+	_append_boxes([tier], false)
 	return true
 
 
 func add_free_keys(amount: int) -> void:
 	if amount <= 0:
 		return
-	var vault := vault_data()
-	var added := free_keys() + amount
-	vault["keys"] = keys() + amount
-	vault["free_keys"] = added
-	vault["free_boxes"] = added
-	SaveManager.data["prize_vault"] = vault
-	SaveManager.save_game()
-	keys_changed.emit(keys())
-	free_boxes_changed.emit(free_keys())
+	var tiers: Array = []
+	for i in range(amount):
+		tiers.append("common")
+	_append_boxes(tiers, true)
 
 
 func add_free_boxes(amount: int) -> void:
@@ -99,30 +247,44 @@ func add_free_boxes(amount: int) -> void:
 
 
 func consume_key() -> bool:
-	if keys() <= 0:
-		return false
-	var used_free := free_keys() > 0
+	return not consume_box().is_empty()
+
+
+func consume_box() -> String:
+	_ensure_vault()
 	var vault := vault_data()
-	vault["keys"] = keys() - 1
+	var boxes: Array = vault.get("boxes", [])
+	if boxes.is_empty():
+		return ""
+	var used_free := free_keys() > 0
+	var tier := PrizeRarity.normalize_box(str(boxes.pop_front()))
+	vault["boxes"] = boxes
+	vault["keys"] = boxes.size()
 	if used_free:
-		vault["free_keys"] = free_keys() - 1
-	vault["free_boxes"] = free_keys()
+		vault["free_keys"] = maxi(0, free_keys() - 1)
+	vault["free_boxes"] = vault["free_keys"]
 	SaveManager.data["prize_vault"] = vault
 	SaveManager.save_game()
 	keys_changed.emit(keys())
-	free_boxes_changed.emit(free_keys())
-	return true
+	boxes_changed.emit()
+	if used_free:
+		free_boxes_changed.emit(free_keys())
+	return tier
 
 
-func open_box() -> Dictionary:
+func open_box(forced_box_tier: String = "") -> Dictionary:
 	_ensure_vault()
 	var used_free := free_keys() > 0
-	if not consume_key():
+	var tier := PrizeRarity.normalize_box(forced_box_tier) if not forced_box_tier.is_empty() else next_box_tier()
+	if consume_box().is_empty():
 		return {}
 
-	var result := roll()
+	var result := roll(tier)
+	if result.is_empty():
+		return {}
 	_apply_pity(str(result["rarity"]))
 	result = _grant(result)
+	result["box_tier"] = tier
 	result["used_free_key"] = used_free
 	result["used_free_box"] = used_free
 	result["keys_remaining"] = keys()
@@ -145,12 +307,13 @@ func open_boxes(count: int) -> Array:
 	return results
 
 
-func roll() -> Dictionary:
+func roll(box_tier: String = "common") -> Dictionary:
 	_ensure_vault()
 	var pity: Dictionary = vault_data().get("pity", {})
+	var minimum := PrizeRarity.normalize_box(box_tier)
 	var allowed: Array = []
 
-	if int(pity.get("legendary", 0)) >= PITY_LEGENDARY - 1:
+	if minimum == "legendary" or int(pity.get("legendary", 0)) >= PITY_LEGENDARY - 1:
 		allowed = ["legendary"]
 	elif int(pity.get("epic", 0)) >= PITY_EPIC - 1:
 		allowed = ["epic", "legendary"]
@@ -159,7 +322,14 @@ func roll() -> Dictionary:
 	else:
 		allowed = PrizeRarity.ORDER.duplicate()
 
-	var rarity := _weighted_rarity(allowed)
+	var filtered: Array = []
+	for rarity in allowed:
+		if PrizeRarity.is_at_least(rarity, minimum):
+			filtered.append(rarity)
+	if filtered.is_empty():
+		filtered = [minimum]
+
+	var rarity := _weighted_rarity(filtered)
 	var candidates := _candidates_for_rarities([rarity])
 	if candidates.is_empty():
 		return {}
@@ -172,6 +342,7 @@ func roll() -> Dictionary:
 		"category": str(chosen["category"]),
 		"rarity": PrizeRarity.normalize(str(chosen.get("rarity", "common"))),
 		"asset_path": str(chosen.get("base", chosen.get("texture", ""))),
+		"box_tier": minimum,
 		"duplicate": false,
 		"refund": 0,
 	}
@@ -201,12 +372,19 @@ func collection_progress() -> Dictionary:
 
 func odds() -> Dictionary:
 	var pity: Dictionary = vault_data().get("pity", {})
+	var box_pity: Dictionary = vault_data().get("box_pity", {})
 	return {
 		"weights": PrizeRarity.WEIGHTS.duplicate(),
 		"pity": pity.duplicate(),
 		"pity_rare": PITY_RARE,
 		"pity_epic": PITY_EPIC,
 		"pity_legendary": PITY_LEGENDARY,
+		"box_tiers": PrizeRarity.BOX_ORDER.duplicate(),
+		"box_weights": box_tier_weights(highest_cleared_level()),
+		"box_pity": box_pity.duplicate(),
+		"box_pity_rare": BOX_PITY_RARE,
+		"box_pity_epic": BOX_PITY_EPIC,
+		"box_pity_legendary": BOX_PITY_LEGENDARY,
 		"key_cost": KEY_COST,
 		"box_cost": BOX_COST,
 	}
@@ -251,7 +429,11 @@ func migrate_boutique() -> void:
 		"theme": "ivory",
 		"background": "warm",
 	}
-	vault["keys"] = keys() + key_count
+	var boxes: Array = vault.get("boxes", [])
+	for i in range(key_count):
+		boxes.append("common")
+	vault["boxes"] = boxes
+	vault["keys"] = boxes.size()
 	vault["free_keys"] = existing_free + key_count
 	vault["free_boxes"] = vault["free_keys"]
 	vault["migration_v2_done"] = true
@@ -272,16 +454,6 @@ func migrate_boutique() -> void:
 		"remainder": remainder,
 		"legacy_ids": legacy_ids,
 	})
-
-
-func _apply_pity(rarity: String) -> void:
-	var vault := vault_data()
-	var pity: Dictionary = vault.get("pity", {})
-	pity["rare"] = 0 if PrizeRarity.is_at_least(rarity, "rare") else int(pity.get("rare", 0)) + 1
-	pity["epic"] = 0 if PrizeRarity.is_at_least(rarity, "epic") else int(pity.get("epic", 0)) + 1
-	pity["legendary"] = 0 if PrizeRarity.is_at_least(rarity, "legendary") else int(pity.get("legendary", 0)) + 1
-	vault["pity"] = pity
-	SaveManager.data["prize_vault"] = vault
 
 
 func _grant(result: Dictionary) -> Dictionary:

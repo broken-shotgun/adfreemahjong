@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Mahjong Jackpot Solitaire"
 config/description="Ad-free mahjong solitaire with jackpot combos, prize boxes, and a vault."
-config/version="0.6.0"
+config/version="0.7.0"
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 boot_splash/bg_color=Color(0.043, 0.031, 0.071, 1)

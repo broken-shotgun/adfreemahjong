@@ -29,11 +29,17 @@ func default_data() -> Dictionary:
 		},
 		"prize_vault": {
 			"keys": 0,
+			"boxes": [],
 			"free_keys": 0,
 			"free_boxes": 0,
 			"opens": 0,
 			"duplicates": 0,
 			"pity": {
+				"rare": 0,
+				"epic": 0,
+				"legendary": 0,
+			},
+			"box_pity": {
 				"rare": 0,
 				"epic": 0,
 				"legendary": 0,

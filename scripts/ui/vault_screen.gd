@@ -331,6 +331,7 @@ func _play_door_transition() -> void:
 	var layer := Control.new()
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.clip_contents = true
 	layer.z_index = UI.OVERLAY_Z
 	add_child(layer)
 
