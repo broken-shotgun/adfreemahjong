@@ -104,7 +104,7 @@ func _make_card(level: Dictionary) -> Button:
 	var level_name := str(level.get("name", "Level %d" % level_id))
 
 	var card := UI.button("", "", "CardButton", 210)
-	card.custom_minimum_size.x = 440
+	card.custom_minimum_size.x = 320
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.disabled = not unlocked
 	card.tooltip_text = level_name

@@ -881,6 +881,12 @@ func _show_results(stars: int, bonus: int, first_clear: bool, box_tier: String =
 			_modal = {}
 			GameState.return_to_map()
 		)
+	if not box_tier.is_empty():
+		UI.modal_button(row, "Open Prize Box", true, func() -> void:
+			UI.close_modal(_modal)
+			_modal = {}
+			SceneRouter.goto_prize_unboxing()
+		)
 	UI.modal_button(row, "Replay", false, func() -> void:
 		UI.close_modal(_modal)
 		_modal = {}
