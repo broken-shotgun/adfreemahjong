@@ -212,18 +212,18 @@ func _make_card(item: Dictionary) -> PanelContainer:
 	inner.add_child(UI.rarity_badge(str(item.get("rarity", "common"))))
 	inner.add_child(UI.label("Secured" if owned else "Locked", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
 
-	var press_pos := Vector2.INF
+	var state := { "press_pos": Vector2.INF }
 	card.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton:
 			var mb := event as InputEventMouseButton
 			if mb.button_index != MOUSE_BUTTON_LEFT:
 				return
 			if mb.pressed:
-				press_pos = mb.global_position
-			elif press_pos != Vector2.INF:
-				if mb.global_position.distance_to(press_pos) < 24.0:
+				state.press_pos = mb.global_position
+			elif state.press_pos != Vector2.INF:
+				if mb.global_position.distance_to(state.press_pos) < 24.0:
 					_select_prize(item)
-				press_pos = Vector2.INF
+				state.press_pos = Vector2.INF
 	)
 	return card
 
