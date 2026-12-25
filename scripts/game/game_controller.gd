@@ -66,8 +66,8 @@ func _ready() -> void:
 	layout = LevelCatalog.layout_for_level(level_id)
 
 	UI.add_background(self, Economy.equipped_background_id())
-	var col := UI.screen_column(self, 1280.0, 18.0)
-	col.add_theme_constant_override("separation", 12)
+	var col := UI.screen_column(self, 980.0, 12.0)
+	col.add_theme_constant_override("separation", 8)
 	_build_header(col)
 	_build_hud(col)
 	_build_rack(col)
@@ -94,9 +94,9 @@ func _ready() -> void:
 
 
 func _build_header(col: VBoxContainer) -> void:
-	var bar := UI.hbox(14)
+	var bar := UI.hbox(10)
 	col.add_child(bar)
-	var back := UI.icon_button("res://assets/ui/icon_back.svg", 66, "Pause")
+	var back := UI.icon_button("res://assets/ui/icon_back.svg", 58, "Pause")
 	back.pressed.connect(_on_back)
 	bar.add_child(back)
 
@@ -111,7 +111,7 @@ func _build_header(col: VBoxContainer) -> void:
 	coin_label = pill["label"]
 	bar.add_child(pill["root"])
 
-	var pause := UI.icon_button("res://assets/ui/icon_pause.svg", 66, "Pause")
+	var pause := UI.icon_button("res://assets/ui/icon_pause.svg", 58, "Pause")
 	pause.pressed.connect(_on_pause)
 	bar.add_child(pause)
 
@@ -119,10 +119,10 @@ func _build_header(col: VBoxContainer) -> void:
 func _build_hud(col: VBoxContainer) -> void:
 	var panel := UI.panel("HudPanel")
 	col.add_child(panel)
-	var box := UI.vbox(10)
+	var box := UI.vbox(8)
 	panel.add_child(box)
 
-	var top := UI.hbox(14)
+	var top := UI.hbox(10)
 	box.add_child(top)
 	var score_box := UI.vbox(0)
 	score_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -133,27 +133,27 @@ func _build_hud(col: VBoxContainer) -> void:
 	top.add_child(score_box)
 
 	var progress_box := UI.vbox(2)
-	progress_box.custom_minimum_size = Vector2(320, 0)
+	progress_box.custom_minimum_size = Vector2(180, 0)
 	progress_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	progress_box.add_child(UI.label("CLEARED", "TinyLabel", HORIZONTAL_ALIGNMENT_RIGHT))
-	progress = UI.progress_bar(0.0, 1.0, 16)
+	progress = UI.progress_bar(0.0, 1.0, 14)
 	progress_box.add_child(progress)
 	top.add_child(progress_box)
 
-	var row := UI.hbox(14)
+	var row := UI.hbox(10)
 	box.add_child(row)
 
-	var time_stat := _make_stat("TIME", "HudLabel", 130)
+	var time_stat := _make_stat("TIME", "HudLabel", 96)
 	time_label = time_stat["value"]
 	row.add_child(time_stat["root"])
-	row.add_child(UI.divider(true, 56))
+	row.add_child(UI.divider(true, 44))
 
-	var combo_stat := _make_stat("COMBO", "ComboLabel", 130)
+	var combo_stat := _make_stat("COMBO", "ComboLabel", 96)
 	combo_label = combo_stat["value"]
 	row.add_child(combo_stat["root"])
-	row.add_child(UI.divider(true, 56))
+	row.add_child(UI.divider(true, 44))
 
-	var tile_stat := _make_stat("TILES LEFT", "HudLabel", 130)
+	var tile_stat := _make_stat("TILES LEFT", "HudLabel", 110)
 	tiles_label = tile_stat["value"]
 	row.add_child(tile_stat["root"])
 	row.add_child(UI.hspacer())
@@ -161,27 +161,31 @@ func _build_hud(col: VBoxContainer) -> void:
 	box.add_child(_build_casino_hud())
 
 
-func _build_casino_hud() -> HBoxContainer:
-	var row := UI.hbox(12)
-	row.add_child(UI.icon("res://assets/ui/icon_heat.svg", 30))
+func _build_casino_hud() -> Control:
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 6)
+	var row := UI.hbox(8)
+	wrap.add_child(row)
+	row.add_child(UI.icon("res://assets/ui/icon_heat.svg", 24))
 
 	var heat_box := UI.vbox(2)
 	heat_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heat_box.custom_minimum_size = Vector2(90, 0)
 	heat_caption = UI.label("HEAT 0%", "TinyLabel")
 	heat_box.add_child(heat_caption)
-	heat_bar = UI.progress_bar(0.0, Balance.HEAT_MAX, 14)
+	heat_bar = UI.progress_bar(0.0, Balance.HEAT_MAX, 12)
 	heat_box.add_child(heat_bar)
 	row.add_child(heat_box)
 
 	fever_label = UI.label("", "FeverLabel", HORIZONTAL_ALIGNMENT_CENTER)
-	fever_label.custom_minimum_size = Vector2(130, 0)
+	fever_label.custom_minimum_size = Vector2(64, 0)
 	row.add_child(fever_label)
-	row.add_child(UI.divider(true, 34))
 
-	row.add_child(UI.icon("res://assets/ui/icon_jackpot.svg", 34))
+	row.add_child(UI.icon("res://assets/ui/icon_jackpot.svg", 26))
 	var jackpot_box := UI.vbox(2)
-	jackpot_box.custom_minimum_size = Vector2(240, 0)
-	var jackpot_top := UI.hbox(6)
+	jackpot_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	jackpot_box.custom_minimum_size = Vector2(110, 0)
+	var jackpot_top := UI.hbox(4)
 	jackpot_top.add_child(UI.label("JACKPOT", "TinyLabel"))
 	jackpot_top.add_child(UI.hspacer())
 	jackpot_label = UI.label(UI.format_number(Economy.jackpot_pot()), "GoldLabel", HORIZONTAL_ALIGNMENT_RIGHT)
@@ -190,20 +194,20 @@ func _build_casino_hud() -> HBoxContainer:
 	jackpot_bar = UI.progress_bar(0.0, Balance.JACKPOT_CHARGE_MAX, 10)
 	jackpot_box.add_child(jackpot_bar)
 	row.add_child(jackpot_box)
-	row.add_child(UI.divider(true, 34))
 
 	var scatter_box := UI.vbox(2)
+	scatter_box.custom_minimum_size = Vector2(76, 0)
 	var scatter_caption := UI.label("LANTERNS", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	scatter_box.add_child(scatter_caption)
-	var scatter_row := UI.hbox(4, BoxContainer.ALIGNMENT_CENTER)
+	var scatter_row := UI.hbox(2, BoxContainer.ALIGNMENT_CENTER)
 	for i in range(3):
-		var lantern := UI.icon("res://assets/ui/icon_scatter.svg", 28)
+		var lantern := UI.icon("res://assets/ui/icon_scatter.svg", 22)
 		lantern.modulate = Color(1, 1, 1, 0.22)
 		scatter_row.add_child(lantern)
 		scatter_icons.append(lantern)
 	scatter_box.add_child(scatter_row)
 	row.add_child(scatter_box)
-	return row
+	return wrap
 
 
 func _make_stat(caption: String, variation: String, width: int) -> Dictionary:
@@ -219,25 +223,27 @@ func _make_stat(caption: String, variation: String, width: int) -> Dictionary:
 func _build_rack(col: VBoxContainer) -> void:
 	var panel := UI.panel("CardPanel")
 	col.add_child(panel)
-	var row := UI.hbox(14)
+	var row := UI.hbox(10)
 	panel.add_child(row)
 
-	var left := UI.vbox(6)
+	var left := UI.vbox(4)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(left)
 
-	var title_row := UI.hbox(10)
+	var title_row := UI.hbox(8)
 	left.add_child(title_row)
 	title_row.add_child(UI.label("MATCH RACK", "H2Label"))
 	title_row.add_child(UI.hspacer())
-	rack_info_label = UI.label("Fill all 6 slots for a BIG BONUS!", "GoldLabel", HORIZONTAL_ALIGNMENT_RIGHT)
+	rack_info_label = UI.label("Fill all 6 slots for a BIG BONUS!", "GoldLabel", HORIZONTAL_ALIGNMENT_RIGHT, true)
+	rack_info_label.custom_minimum_size.x = 240.0
+	rack_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(rack_info_label)
 
-	rack_row = UI.hbox(10, BoxContainer.ALIGNMENT_CENTER)
+	rack_row = UI.hbox(6, BoxContainer.ALIGNMENT_CENTER)
 	left.add_child(rack_row)
 	for i in range(Balance.RACK_SLOTS):
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(96, 118)
+		slot.custom_minimum_size = Vector2(56, 86)
 		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(1, 1, 1, 0.06)
@@ -256,30 +262,30 @@ func _build_rack(col: VBoxContainer) -> void:
 		lbl.text = str(i + 1)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 28)
+		lbl.add_theme_font_size_override("font_size", 24)
 		lbl.add_theme_color_override("font_color", Color(1,1,1,0.25))
 		center.add_child(lbl)
 		rack_row.add_child(slot)
 
-	var hint := UI.label("Matched tiles go here. Each token lasts %d moves. Special tiles boost rack points!" % Balance.RACK_TOKEN_LIFE_MOVES, "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true)
+	var hint := UI.label("Matched tiles go here. Each token lasts %d moves." % Balance.RACK_TOKEN_LIFE_MOVES, "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true)
 	left.add_child(hint)
 
 	magnify_panel = UI.panel("PreviewPanel")
-	magnify_panel.custom_minimum_size = Vector2(170, 0)
+	magnify_panel.custom_minimum_size = Vector2(128, 0)
 	magnify_panel.visible = AppSettings.tile_magnifier
 	row.add_child(magnify_panel)
-	var mbox := UI.vbox(4)
+	var mbox := UI.vbox(2)
 	mbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	magnify_panel.add_child(mbox)
 	mbox.add_child(UI.label("SELECTED", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
 	magnify_face = TextureRect.new()
-	magnify_face.custom_minimum_size = Vector2(120, 160)
+	magnify_face.custom_minimum_size = Vector2(88, 118)
 	magnify_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	magnify_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	magnify_face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mbox.add_child(magnify_face)
 	magnify_label = UI.label("Tap a tile", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
-	magnify_label.custom_minimum_size = Vector2(150, 0)
+	magnify_label.custom_minimum_size = Vector2(112, 0)
 	mbox.add_child(magnify_label)
 	_refresh_rack_ui()
 
@@ -302,22 +308,22 @@ func _build_board(col: VBoxContainer) -> void:
 
 
 func _build_actions(col: VBoxContainer) -> void:
-	var row := UI.hbox(14)
+	var row := UI.hbox(10)
 	col.add_child(row)
 
-	undo_button = UI.button("Undo", "res://assets/ui/icon_undo.svg", "SecondaryButton", 104)
+	undo_button = UI.button("Undo", "res://assets/ui/icon_undo.svg", "SecondaryButton", 84)
 	undo_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	undo_button.tooltip_text = "Unlimited"
 	undo_button.pressed.connect(_on_undo)
 	row.add_child(undo_button)
 
-	var hint := UI.button("Hint", "res://assets/ui/icon_hint.svg", "SecondaryButton", 104)
+	var hint := UI.button("Hint", "res://assets/ui/icon_hint.svg", "SecondaryButton", 84)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.tooltip_text = "Unlimited"
 	hint.pressed.connect(_on_hint)
 	row.add_child(hint)
 
-	var shuffle := UI.button("Shuffle", "res://assets/ui/icon_shuffle.svg", "SecondaryButton", 104)
+	var shuffle := UI.button("Shuffle", "res://assets/ui/icon_shuffle.svg", "SecondaryButton", 84)
 	shuffle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shuffle.tooltip_text = "Unlimited"
 	shuffle.pressed.connect(_on_shuffle)

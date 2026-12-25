@@ -56,7 +56,7 @@ func _build_progress(col: VBoxContainer) -> void:
 	row.add_child(info)
 
 	var bar := UI.progress_bar(float(cleared), float(LevelCatalog.level_count()), 16)
-	bar.custom_minimum_size = Vector2(320, 16)
+	bar.custom_minimum_size = Vector2(220, 16)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(bar)
 
@@ -124,17 +124,17 @@ func _make_card(level: Dictionary) -> Button:
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(margin)
 
-	var row := UI.hbox(18)
+	var row := UI.hbox(12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(row)
 
 	var preview := UI.panel("PreviewPanel")
-	preview.custom_minimum_size = Vector2(152, 152)
+	preview.custom_minimum_size = Vector2(112, 112)
 	preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(preview)
 	var mini := MiniLayout.new()
-	mini.custom_minimum_size = Vector2(128, 128)
+	mini.custom_minimum_size = Vector2(92, 92)
 	mini.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mini.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if layout != null:
@@ -157,8 +157,8 @@ func _make_card(level: Dictionary) -> Button:
 	if not unlocked:
 		var lock_row := UI.hbox(8)
 		lock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lock_row.add_child(UI.icon("res://assets/ui/icon_lock.svg", 28))
-		lock_row.add_child(UI.label("Clear level %d to unlock" % (level_id - 1), "MutedLabel"))
+		lock_row.add_child(UI.icon("res://assets/ui/icon_lock.svg", 24))
+		lock_row.add_child(UI.label("Unlock after %d" % (level_id - 1), "MutedLabel"))
 		info.add_child(lock_row)
 	elif cleared:
 		info.add_child(UI.star_row(stars, 30))
@@ -186,7 +186,7 @@ func _scroll_to_current() -> void:
 func _update_columns() -> void:
 	if grid == null:
 		return
-	var width := size.x
+	var width := _scroll.size.x if _scroll != null else size.x
 	if width <= 0.0:
 		width = get_viewport_rect().size.x
 	grid.columns = 2 if width >= 900.0 else 1

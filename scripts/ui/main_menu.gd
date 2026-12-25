@@ -31,7 +31,7 @@ func _ready() -> void:
 func _build_top(col: VBoxContainer) -> void:
 	var bar := UI.hbox(14)
 	col.add_child(bar)
-	bar.add_child(UI.label("MAHJONG JACKPOT SOLITAIRE", "H2Label"))
+	bar.add_child(UI.label("MAHJONG SOLITAIRE", "H2Label"))
 	bar.add_child(UI.hspacer())
 	var pill := UI.coin_pill()
 	coin_label = pill["label"]
@@ -49,6 +49,7 @@ func _build_hero(center: VBoxContainer) -> void:
 	center.add_child(tiles)
 
 	var title := UI.label("MAHJONG JACKPOT", "WordmarkLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
+	title.custom_minimum_size.x = 760.0
 	UI.apply_jackpot_shader(title)
 	center.add_child(title)
 	center.add_child(UI.label("SOLITAIRE · VEGAS-STYLE TILE MATCHING", "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER))

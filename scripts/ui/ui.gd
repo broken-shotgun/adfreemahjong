@@ -217,7 +217,10 @@ static func label(text: String, variation: String = "BodyLabel", align: int = HO
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if wrap:
+		# A sane minimum width keeps Container minimum-size calculation from
+		# wrapping the label to a single character per line and inflating layouts.
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 240.0
 	return l
 
 
@@ -322,9 +325,13 @@ static func add_background(root: Control, background_id: String) -> TextureRect:
 
 
 static func safe_insets(root: Control) -> Vector4:
-	# Apply safe-area insets on mobile platforms (Android/iOS) and mobile web.
+	# Apply safe-area insets only where browser/system chrome can overlap content.
+	# This intentionally avoids aggressive fullscreen insets that can push UI off-screen.
 	var mobile_like := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	if not mobile_like or not (root.get_viewport() is Window):
+		return Vector4.ZERO
+	var mode := DisplayServer.window_get_mode()
+	if mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
 		return Vector4.ZERO
 	var window_size := DisplayServer.window_get_size()
 	if window_size.x <= 0 or window_size.y <= 0 or root.size.x <= 0.0 or root.size.y <= 0.0:
@@ -333,17 +340,27 @@ static func safe_insets(root: Control) -> Vector4:
 	if safe.size.x <= 0 or safe.size.y <= 0:
 		return Vector4.ZERO
 	var window_pos := DisplayServer.window_get_position()
-	var safe_local := Rect2i(safe.position - window_pos, safe.size)
+	var window_rect := Rect2i(window_pos, window_size)
+	var clamped := safe.intersection(window_rect)
+	if clamped.size.x <= 0 or clamped.size.y <= 0:
+		return Vector4.ZERO
+	# Ignore bogus/screen-space mismatches that would eat too much of the viewport.
+	if clamped.size.x < int(float(window_size.x) * 0.6) or clamped.size.y < int(float(window_size.y) * 0.6):
+		return Vector4.ZERO
+	var safe_local := Rect2i(clamped.position - window_pos, clamped.size)
 	var scale_x := root.size.x / float(window_size.x)
 	var scale_y := root.size.y / float(window_size.y)
-	var left := maxf(0.0, float(safe_local.position.x)) * scale_x
-	var top := maxf(0.0, float(safe_local.position.y)) * scale_y
-	var right := maxf(0.0, float(window_size.x - safe_local.end.x)) * scale_x
-	var bottom := maxf(0.0, float(window_size.y - safe_local.end.y)) * scale_y
+	var left := clampf(float(safe_local.position.x) * scale_x, 0.0, root.size.x * 0.2)
+	var top := clampf(float(safe_local.position.y) * scale_y, 0.0, root.size.y * 0.2)
+	var right := clampf(float(window_size.x - safe_local.end.x) * scale_x, 0.0, root.size.x * 0.2)
+	var bottom := clampf(float(window_size.y - safe_local.end.y) * scale_y, 0.0, root.size.y * 0.2)
 	# Small fallback padding for mobile web browsers where safe area can be underreported.
 	if OS.has_feature("web") and top < 4.0 and bottom < 4.0:
-		top = maxf(top, 12.0)
-		bottom = maxf(bottom, 12.0)
+		top = maxf(top, 10.0)
+		bottom = maxf(bottom, 10.0)
+	# Avoid tiny/no-op insets that can still cause rounding/layout jitter.
+	if left < 2.0 and top < 2.0 and right < 2.0 and bottom < 2.0:
+		return Vector4.ZERO
 	return Vector4(left, top, right, bottom)
 
 
@@ -354,19 +371,30 @@ static func screen_column(root: Control, max_width: float = 1040.0, margin_y: fl
 	root.add_child(col)
 	var update := func() -> void:
 		var viewport_width := root.size.x
-		if viewport_width <= 0.0:
-			viewport_width = root.get_viewport_rect().size.x
+		var viewport_height := root.size.y
+		if viewport_width <= 0.0 or viewport_height <= 0.0:
+			var vr := root.get_viewport_rect().size
+			viewport_width = vr.x
+			viewport_height = vr.y
 		var insets := safe_insets(root)
 		var usable_width := maxf(1.0, viewport_width - insets.x - insets.z)
-		var side_margin := 16.0 if usable_width < 700.0 else 32.0
+		var usable_height := maxf(1.0, viewport_height - insets.y - insets.w)
+		var narrow := usable_width < 700.0
+		var short := usable_height < 900.0
+		var side_margin := 8.0 if usable_width < 520.0 else (14.0 if narrow else 32.0)
 		var width := minf(max_width, usable_width - side_margin * 2.0)
 		width = maxf(width, minf(usable_width - 8.0, 280.0))
 		var side_space := maxf(4.0, (usable_width - width) * 0.5)
-		var top_margin := minf(margin_y, 20.0) if usable_width < 700.0 else margin_y
+		var top_margin := margin_y
+		if short:
+			top_margin = minf(top_margin, 10.0)
+		elif narrow:
+			top_margin = minf(top_margin, 18.0)
+		var bottom_margin := 8.0 if short else minf(top_margin, 20.0)
 		col.offset_left = insets.x + side_space
 		col.offset_right = -(insets.z + side_space)
 		col.offset_top = insets.y + top_margin
-		col.offset_bottom = -(insets.w + top_margin)
+		col.offset_bottom = -(insets.w + bottom_margin)
 	root.resized.connect(update)
 	update.call()
 	return col
