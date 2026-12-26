@@ -22,7 +22,9 @@ func _ready() -> void:
 	await _audit_all_levels()
 
 	await _test_vault_tabs_and_filters()
+	await _test_level_select_scroll_input()
 	await _test_prize_unboxing_flow()
+	await _test_prize_box_tier_display()
 	await _test_vault_equip()
 	await _test_reduced_motion_reveal()
 	await _test_fire_effects()
@@ -152,6 +154,80 @@ func _test_vault_tabs_and_filters() -> void:
 	_restore_save_data(snapshot)
 
 
+func _test_level_select_scroll_input() -> void:
+	vp = _make_viewport()
+	var screen: Node = load("res://scenes/level_select.tscn").instantiate()
+	vp.add_child(screen)
+	await _settle()
+
+	var scroll := screen.get("_scroll") as ScrollContainer
+	_check(scroll != null, "level select exposes its scroll container")
+	if scroll != null:
+		_check(scroll.scroll_deadzone > 0.0, "level select scroll uses a touch deadzone")
+		_check_eq(scroll.get_v_scroll_bar().mouse_filter, Control.MOUSE_FILTER_STOP, "level select scrollbar remains draggable")
+	var grid := screen.get("grid") as Control
+	_check(grid != null and grid.mouse_filter == Control.MOUSE_FILTER_PASS, "level select grid passes drag gestures to the scroll container")
+	if grid != null:
+		var buttons := 0
+		var stop_filters := 0
+		for node in grid.find_children("*", "Control", true, false):
+			if node is BaseButton:
+				buttons += 1
+			if (node as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+				stop_filters += 1
+		_check_eq(buttons, 0, "level select cards do not use drag-blocking buttons")
+		_check_eq(stop_filters, 0, "level select scroll content passes touch input through to the scroll container")
+
+		if grid != null and grid.get_child_count() > 0:
+			var card := grid.get_child(0) as Control
+			var center := card.get_global_rect().get_center()
+			var busy_before := SceneRouter._busy
+			var level_before := GameState.pending_level_id
+			SceneRouter._busy = true
+			GameState.pending_level_id = -1
+			await _drag_pointer(vp, center, center + Vector2(0, -260))
+			_check_eq(GameState.pending_level_id, -1, "dragging over a level card does not launch a level")
+			await _tap_pointer(vp, center)
+			_check_eq(GameState.pending_level_id, 1, "tapping a level card launches that level")
+			SceneRouter._busy = busy_before
+			GameState.pending_level_id = level_before
+
+	await _free_viewport()
+
+
+func _push_mouse_button(vp: SubViewport, at: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.global_position = at
+	event.position = at
+	vp.push_input(event)
+
+
+func _push_mouse_motion(vp: SubViewport, at: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	event.global_position = at
+	event.position = at
+	vp.push_input(event)
+
+
+func _drag_pointer(vp: SubViewport, from: Vector2, to: Vector2) -> void:
+	_push_mouse_button(vp, from, true)
+	for i in range(6):
+		_push_mouse_motion(vp, from.lerp(to, float(i + 1) / 6.0))
+		await get_tree().process_frame
+	_push_mouse_button(vp, to, false)
+	await get_tree().process_frame
+
+
+func _tap_pointer(vp: SubViewport, at: Vector2) -> void:
+	_push_mouse_button(vp, at, true)
+	await get_tree().process_frame
+	_push_mouse_button(vp, at, false)
+	await get_tree().process_frame
+
+
 func _test_prize_unboxing_flow() -> void:
 	var snapshot := _snapshot_save_data()
 	_reset_prize_ui_state()
@@ -204,6 +280,53 @@ func _test_prize_unboxing_flow() -> void:
 	_check(_find_stage_layer(screen) == null, "X dismisses the reveal stage")
 	_check(not screen._busy, "dismissing the stage resets the box stage")
 	_check_eq(screen.key_label.text, "x 0", "key counter stays accurate after dismissal")
+
+	await _free_viewport()
+	AppSettings.set_reduce_motion(motion_before)
+	_restore_save_data(snapshot)
+
+
+func _test_prize_box_tier_display() -> void:
+	var snapshot := _snapshot_save_data()
+	_reset_prize_ui_state()
+	SaveManager.data["prize_vault"]["boxes"] = ["legendary", "epic"]
+	SaveManager.data["prize_vault"]["keys"] = 2
+	SaveManager.save_game()
+	PrizeManager.set_seed(20261219)
+	var motion_before := AppSettings.reduce_motion
+	AppSettings.set_reduce_motion(false)
+
+	vp = _make_viewport()
+	var screen: Node = load("res://scenes/prize_unboxing.tscn").instantiate()
+	vp.add_child(screen)
+	await _settle()
+	_check_eq(screen._box_badge_label.text, "LEGENDARY BOX", "first load shows the queued box tier, not COMMON BOX")
+	_check_eq(screen._box_badge_label.theme_type_variation, "RarityLegendaryLabel", "first load styles the badge for the queued box tier")
+	_check(screen.tier_label.text.begins_with("LEGENDARY BOX"), "first load tier hint shows the queued box tier")
+
+	screen._unlock_box()
+	await get_tree().process_frame
+	_check_eq(screen._box_badge_label.text, "LEGENDARY BOX", "opening animation keeps the opened box tier")
+	_check_eq(screen._box_badge_label.theme_type_variation, "RarityLegendaryLabel", "opening animation keeps the opened box styling")
+	var skip := _find_button(screen, "Skip")
+	_check(skip != null, "opening animation shows a Skip button")
+	if skip != null:
+		skip.pressed.emit()
+		await _settle()
+	_check_eq(screen._opening_tween, null, "Skip ends the opening tween")
+	_check_eq(screen._key_sprite, null, "Skip cleans up the flying key")
+	_check(screen._sparkles.is_empty(), "Skip cleans up flight sparkles")
+
+	var stage := _find_stage_layer(screen)
+	_check(stage != null, "opened box reaches the reveal stage")
+	if stage != null:
+		_check("LEGENDARY BOX · LEGENDARY ITEM" in _all_label_text(stage), "reveal stage reports the opened box tier")
+		var close_btn := _find_close_button(stage)
+		if close_btn != null:
+			close_btn.pressed.emit()
+			await _wait_stage_closed()
+	_check_eq(screen._box_badge_label.text, "EPIC BOX", "box stage advances to the next queued box after the reveal")
+	_check_eq(screen._opening_box_tier, "", "opening tier override clears after the reveal")
 
 	await _free_viewport()
 	AppSettings.set_reduce_motion(motion_before)

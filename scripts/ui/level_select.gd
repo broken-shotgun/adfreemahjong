@@ -31,6 +31,7 @@ func _ready() -> void:
 	grid.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(grid)
 	_build_cards()
+	_set_scroll_passthrough(grid)
 	resized.connect(_update_columns)
 	_update_columns()
 	call_deferred("_scroll_to_current")
@@ -94,7 +95,7 @@ func _build_cards() -> void:
 		grid.add_child(_make_card(level))
 
 
-func _make_card(level: Dictionary) -> Button:
+func _make_card(level: Dictionary) -> PanelContainer:
 	var level_id := int(level["id"])
 	var unlocked := level_id <= SaveManager.highest_unlocked()
 	var cleared := SaveManager.is_level_cleared(level_id)
@@ -103,16 +104,31 @@ func _make_card(level: Dictionary) -> Button:
 	var layout := LevelCatalog.layout_for_level(level_id)
 	var level_name := str(level.get("name", "Level %d" % level_id))
 
-	var card := UI.button("", "", "CardButton", 210)
-	card.custom_minimum_size.x = 320
+	# A PASS-filtered panel lets drag gestures reach the ScrollContainer on
+	# touch screens; taps are detected manually so scrolling never opens a level.
+	var card := UI.panel("CardPanel")
+	card.add_theme_stylebox_override("panel", UI.theme().get_stylebox("normal", "CardButton"))
+	card.custom_minimum_size = Vector2(320, 210)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.disabled = not unlocked
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if unlocked else Control.CURSOR_ARROW
 	card.tooltip_text = level_name
 	if not unlocked:
 		card.modulate = Color(1, 1, 1, 0.68)
-	card.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		GameState.start_level(level_id, {})
+	var state := { "press_pos": Vector2.INF }
+	card.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index != MOUSE_BUTTON_LEFT:
+				return
+			if mb.pressed:
+				if unlocked:
+					state.press_pos = mb.global_position
+			elif state.press_pos != Vector2.INF:
+				if mb.global_position.distance_to(state.press_pos) < 24.0:
+					AudioManager.play_ui_click()
+					GameState.start_level(level_id, {})
+				state.press_pos = Vector2.INF
 	)
 
 	var margin := MarginContainer.new()
@@ -168,6 +184,17 @@ func _make_card(level: Dictionary) -> Button:
 		info.add_child(UI.label("Not played yet", "TinyLabel"))
 
 	return card
+
+
+func _set_scroll_passthrough(node: Node) -> void:
+	if node is Control:
+		var control := node as Control
+		if control is BaseButton or control is ScrollBar or control is Slider:
+			control.mouse_filter = Control.MOUSE_FILTER_STOP
+		else:
+			control.mouse_filter = Control.MOUSE_FILTER_PASS
+	for child in node.get_children():
+		_set_scroll_passthrough(child)
 
 
 func _scroll_to_current() -> void:

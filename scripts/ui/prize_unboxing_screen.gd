@@ -23,6 +23,7 @@ var _box_badge_label: Label
 var _glow_material: ShaderMaterial = null
 var _key_sprite: TextureRect
 var _sparkles: Array = []
+var _spark_tweens: Array = []
 var _stage_layer: Control = null
 var _opening_tween: Tween = null
 
@@ -31,6 +32,7 @@ var _spinning := true
 var _spin_angle := 0.0
 var _spin_speed := 0.28
 var _box_rarity := "common"
+var _opening_box_tier := ""
 var _flight_start := Vector2.ZERO
 var _flight_mid := Vector2.ZERO
 var _flight_end := Vector2.ZERO
@@ -234,7 +236,7 @@ func _make_box_graphic() -> Control:
 	_box_badge.offset_bottom = -16.0
 	_box_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box_root.add_child(_box_badge)
-	_box_badge_label = UI.label("COMMON BOX", "RarityCommonLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	_box_badge_label = UI.label(PrizeRarity.box_label(_box_rarity), UI.rarity_variation(_box_rarity), HORIZONTAL_ALIGNMENT_CENTER)
 	_box_badge.add_child(_box_badge_label)
 
 	return holder
@@ -256,7 +258,10 @@ func _glow_rect() -> ColorRect:
 
 
 func _refresh_box() -> void:
-	_box_rarity = PrizeManager.next_box_tier()
+	# While a box is opening, keep the graphic on the tier being opened rather
+	# than switching to the next queued box when consume_box() emits boxes_changed.
+	var tier := _opening_box_tier if not _opening_box_tier.is_empty() else PrizeManager.next_box_tier()
+	_box_rarity = PrizeRarity.normalize_box(tier)
 	var tint := PrizeRarity.box_color(_box_rarity)
 	_box_border.border_color = Color(tint.r, tint.g, tint.b, 0.85)
 	if _box_badge != null and _box_badge_label != null:
@@ -317,8 +322,10 @@ func _unlock_box() -> void:
 	_busy = true
 	unlock_button.disabled = true
 	buy_button.disabled = true
+	_opening_box_tier = PrizeManager.next_box_tier()
 	var result := PrizeManager.open_box()
 	if result.is_empty():
+		_opening_box_tier = ""
 		_busy = false
 		_refresh_box()
 		AudioManager.play_sfx("invalid")
@@ -398,7 +405,9 @@ func _make_skip_button() -> Button:
 	skip.z_index = 10
 	skip.pressed.connect(func() -> void:
 		if _opening_tween != null and _opening_tween.is_running():
-			_opening_tween.finish()
+			# Godot 4.8 has no Tween.finish(); a large speed scale completes
+			# the tween on the next frame and emits "finished" for _play_opening.
+			_opening_tween.set_speed_scale(1000.0)
 	)
 	_box_holder.add_child(skip)
 	return skip
@@ -425,6 +434,7 @@ func _spawn_flight_sparkles() -> void:
 		_sparkles.append(spark)
 		var delay := 0.06 * float(i)
 		var st := _box_holder.create_tween()
+		_spark_tweens.append(st)
 		st.set_parallel(true)
 		st.tween_method(_spark_follow.bind(spark, delay), 0.0, 1.0, 0.76)
 		st.tween_property(spark, "modulate:a", 0.0, 0.32).set_delay(delay + 0.35)
@@ -470,6 +480,10 @@ func _on_key_inserted(rarity: String) -> void:
 
 
 func _clear_sparkles() -> void:
+	for st in _spark_tweens:
+		if st is Tween and (st as Tween).is_valid():
+			(st as Tween).kill()
+	_spark_tweens.clear()
 	for spark in _sparkles:
 		if is_instance_valid(spark):
 			spark.queue_free()
@@ -490,9 +504,9 @@ func _spawn_particles(layer: Control, rarity: String, count: int = -1, origin: V
 	var tint := PrizeRarity.color(rarity)
 	for i in range(total):
 		var particle := ColorRect.new()
-		var size := randf_range(6.0, 15.0)
+		var psize := randf_range(6.0, 15.0)
 		particle.color = tint if i % 3 != 0 else UI.GOLD_LIGHT
-		particle.size = Vector2(size, size)
+		particle.size = Vector2(psize, psize)
 		particle.position = center + Vector2(randf_range(-24.0, 24.0), randf_range(-24.0, 24.0))
 		particle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		particle.z_index = 5
@@ -718,6 +732,7 @@ func _dismiss_stage() -> void:
 		var t := layer.create_tween()
 		t.tween_property(layer, "modulate:a", 0.0, 0.16)
 		t.chain().tween_callback(layer.queue_free)
+	_opening_box_tier = ""
 	_busy = false
 	_spinning = true
 	_spin_speed = 0.28
