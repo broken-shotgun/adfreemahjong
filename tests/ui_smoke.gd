@@ -30,6 +30,8 @@ func _ready() -> void:
 	await _test_reduced_motion_reveal()
 	await _test_fire_effects()
 	await _test_gameplay()
+	await _test_rack_rules()
+	await _test_combo_banner_stack()
 	await _test_level_completion()
 	await _test_tutorial_overlay()
 
@@ -763,6 +765,118 @@ func _test_gameplay() -> void:
 	game.celebration.clear_transient()
 	await _free_viewport()
 	AppSettings.set_easy_mode(easy_before)
+
+
+func _test_rack_rules() -> void:
+	vp = _make_viewport()
+	GameState.pending_level_id = 1
+	GameState.pending_resume = {}
+	var game: Node = load("res://scenes/game_board.tscn").instantiate()
+	vp.add_child(game)
+	await _settle()
+
+	game.combo = 0
+	game._reset_rack()
+	_check(game.rack_slots.is_empty(), "rack starts empty")
+
+	# Selecting a tile previews it at the end of the rack; deselecting removes the preview.
+	var preview_tile := MahjongTile.new(100, "char_1", "char_1", 0.0, 0.0, 0)
+	game._set_rack_preview(preview_tile)
+	_check(str(game.rack_preview.get("face_id", "")) == "char_1", "selected tile previews on the rack")
+	game._clear_rack_preview()
+	_check(game.rack_preview.is_empty(), "deselecting removes the rack preview")
+
+	# A completed pair adds both tiles to the rack.
+	var combos: Array = []
+	var first_result: Dictionary = game._apply_rack_match(preview_tile, preview_tile, combos)
+	_check(game.rack_slots.size() == 2 and game.rack_group == "char_1", "a pair adds both tiles to the rack")
+	_check(int(first_result.get("points", 0)) > 0, "rack matches award points")
+	_check(combos.has("rack_trio") == false, "rack halfway combo waits for three slots")
+
+	var second_result: Dictionary = game._apply_rack_match(preview_tile, preview_tile, combos)
+	_check(combos.has("rack_trio"), "filling half the rack awards the halfway combo")
+	_check(int(second_result.get("combo_points", 0)) > 0, "rack combos add combo points")
+
+	var fill_result: Dictionary = game._apply_rack_match(preview_tile, preview_tile, combos)
+	_check(combos.has("rack_streak"), "three same-set matches award the streak combo")
+	_check(bool(fill_result.get("filled", false)), "matching the same set fills the rack")
+	_check(int(fill_result.get("fill_bonus", 0)) > 0, "filling the rack awards a bonus")
+	_check(combos.has("rack_full"), "filling the rack awards the full house combo")
+	_check(game.rack_slots.is_empty(), "rack clears after the fill bonus")
+
+	# A different tile set resets the rack unless a guard is active.
+	game._apply_rack_match(preview_tile, preview_tile, [])
+	var other := MahjongTile.new(101, "char_2", "char_2", 0.0, 0.0, 0)
+	var reset_result: Dictionary = game._apply_rack_match(other, other, [])
+	_check(bool(reset_result.get("reset", false)), "a new tile set resets the rack")
+	_check(game.rack_slots.size() == 2 and game.rack_group == "char_2", "new set starts a fresh rack")
+
+	game.rack_effects["grace"] = 1
+	var protected_result: Dictionary = game._apply_rack_match(preview_tile, preview_tile, [])
+	_check(bool(protected_result.get("protected", false)), "grace protects the rack from an off-type match")
+	_check(game.rack_group == "char_2", "protected rack keeps its set")
+	_check_eq(int(game.rack_effects["grace"]), 0, "grace is consumed when protecting")
+
+	game.combo = Balance.RACK_COMBO_GRACE_CHAIN
+	game._apply_rack_match(other, other, [])
+	_check(int(game.rack_effects["grace"]) >= 1, "a high combo grants rack protection")
+
+	# Existing combos feed rack tokens and effects.
+	game._reset_rack()
+	game.combo = 0
+	var boosted_combos: Array = ["big3_suit", "fever"]
+	game._apply_rack_match(other, other, boosted_combos)
+	_check(int(game.rack_effects["grace"]) >= 1, "existing suit combos grant rack guard")
+	_check(int(game.rack_effects["x2_matches"]) >= 1, "existing fever/jackpot combos grant rack x2")
+	_check(game.rack_slots.size() > 2, "existing combos add extra rack tokens")
+
+	var saved: Dictionary = game._rack_state()
+	game._load_rack_state({"rack": saved})
+	_check(game.rack_group == str(saved.get("group", "")), "rack group round-trips through save data")
+	_check(game.rack_slots.size() == saved["slots"].size(), "rack slots round-trip through save data")
+	game._load_rack_state({"rack": {"slots": [{"face_id": "char_1", "age": 2}], "effects": {"x2_moves": 2, "time_moves": 1, "wild_moves": 1}}})
+	_check(int(game.rack_effects["x2_matches"]) == 2, "legacy x2 effect migrates")
+	_check(int(game.rack_effects["grace"]) == 1, "legacy time effect migrates to guard")
+	_check(int(game.rack_effects["wild_matches"]) == 1, "legacy wild effect migrates")
+
+	# Floating score popups render above the board, not inside the scrolling board view.
+	game._spawn_score_popup(1234, game.board_view.size * 0.5)
+	var popup: Control = game._popup_layer.get_child(game._popup_layer.get_child_count() - 1)
+	_check(popup.get_parent() == game._popup_layer, "score popup is parented to the overlay layer")
+	_check(game._popup_layer.z_index > game.celebration.z_index, "score popup layer is above celebration effects")
+	_check(popup.get_global_rect().intersects(Rect2(Vector2.ZERO, Vector2(SCREEN_SIZE))), "score popup is on screen")
+	await _free_viewport()
+
+
+func _test_combo_banner_stack() -> void:
+	vp = _make_viewport()
+	var celebration: Control = Celebration.new()
+	vp.add_child(celebration)
+	await _settle()
+
+	for i in range(20):
+		celebration._banner("COMBO %d" % i, Color.WHITE, Vector2(540, 960), 2)
+	await _settle()
+
+	var base_y := celebration.size.y * 0.40 - float(celebration.BANNER_HEIGHT) * 0.5
+	var stack: Array = celebration._banner_stack
+	_check(stack.size() > 0, "combo banners remain in a stack")
+	_check(stack.size() < 20, "old combo alerts are dismissed before leaving the screen")
+	var newest: Label = stack.back()["label"]
+	_check(absf(newest.position.y - base_y) < 1.0, "new combo alert stays centered")
+	var last_y := INF
+	var ordered := true
+	var inside := true
+	for entry in stack:
+		var label: Label = entry["label"]
+		if label.position.y >= last_y:
+			ordered = false
+		if label.position.y + float(celebration.BANNER_HEIGHT) > celebration.size.y:
+			inside = false
+		last_y = label.position.y
+	_check(ordered, "older combo alerts are pushed progressively down")
+	_check(inside, "visible combo alerts stay within the screen")
+	await _free_viewport()
 
 
 func _test_level_completion() -> void:

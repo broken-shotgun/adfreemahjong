@@ -23,9 +23,13 @@ var paused := false
 var tracker: ComboTracker
 var celebration: Celebration
 
-var rack_slots: Array = [] # each: {face_id:String, bonus:String, age:int}
-var rack_effects: Dictionary = {"x2_moves": 0, "time_moves": 0, "wild_moves": 0}
+var rack_slots: Array = [] # each: {face_id:String, group_id:String, bonus:String}
+var rack_preview: Dictionary = {} # temporary token for the currently selected tile
+var rack_group := ""
+var rack_effects: Dictionary = {"x2_matches": 0, "grace": 0, "wild_matches": 0}
 var rack_bonus_bank := 0
+var rack_streak := 0
+var rack_trio_awarded := false
 
 var _earned_box_tier := ""
 var _time_accum := 0.0
@@ -35,6 +39,10 @@ var _modal: Dictionary = {}
 
 var coin_label: Label
 var score_label: Label
+var detail_score_label: Label
+var score_chip: Button
+var score_layer: Control
+var _popup_layer: Control
 var time_label: Label
 var combo_label: Label
 var tiles_label: Label
@@ -51,6 +59,8 @@ var rack_info_label: Label
 var magnify_panel: PanelContainer
 var magnify_face: TextureRect
 var magnify_label: Label
+var _score_detail_layer: Control
+var _score_detail_panel: PanelContainer
 
 
 func _ready() -> void:
@@ -66,16 +76,17 @@ func _ready() -> void:
 	layout = LevelCatalog.layout_for_level(level_id)
 
 	UI.add_background(self, Economy.equipped_background_id())
-	var col := UI.screen_column(self, 980.0, 12.0)
-	col.add_theme_constant_override("separation", 8)
+	var col := UI.screen_column(self, 980.0, 8.0)
+	col.add_theme_constant_override("separation", 6)
 	_build_header(col)
-	_build_hud(col)
-	_build_rack(col)
 	_build_board(col)
 	_build_actions(col)
 
-	var note := UI.label("Hint, Shuffle & Undo are unlimited.", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER)
-	col.add_child(note)
+	_popup_layer = Control.new()
+	_popup_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_popup_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_popup_layer.z_index = UI.OVERLAY_Z - 3
+	add_child(_popup_layer)
 
 	celebration = Celebration.new()
 	add_child(celebration)
@@ -94,31 +105,40 @@ func _ready() -> void:
 
 
 func _build_header(col: VBoxContainer) -> void:
-	var bar := UI.hbox(10)
+	var bar := UI.hbox(8)
 	col.add_child(bar)
-	var back := UI.icon_button("res://assets/ui/icon_back.svg", 58, "Pause")
+	var back := UI.icon_button("res://assets/ui/icon_back.svg", 52, "Pause")
 	back.pressed.connect(_on_back)
 	bar.add_child(back)
 
-	var title_box := UI.vbox(0)
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var left := UI.vbox(0)
+	left.custom_minimum_size = Vector2(150, 0)
 	var level_name := str(level.get("name", "Level %d" % level_id))
-	title_box.add_child(UI.label("LEVEL %d · %s" % [level_id, level_name.to_upper()], "H2Label"))
-	title_box.add_child(UI.label("Arrange every pair", "TinyLabel"))
-	bar.add_child(title_box)
+	var title := UI.label("LV %d · %s" % [level_id, level_name.to_upper()], "TinyLabel")
+	title.max_lines_visible = 1
+	left.add_child(title)
+	var sub := UI.label("Tap score for details", "TinyLabel")
+	sub.modulate.a = 0.75
+	left.add_child(sub)
+	bar.add_child(left)
 
+	var rack_wrap := Control.new()
+	rack_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rack_wrap.custom_minimum_size = Vector2(0, 96)
+	bar.add_child(rack_wrap)
+	_build_rack(rack_wrap)
+
+	var right := UI.hbox(6)
+	bar.add_child(right)
 	var pill := UI.coin_pill()
 	coin_label = pill["label"]
-	bar.add_child(pill["root"])
-
-	var pause := UI.icon_button("res://assets/ui/icon_pause.svg", 58, "Pause")
+	right.add_child(pill["root"])
+	var pause := UI.icon_button("res://assets/ui/icon_pause.svg", 52, "Pause")
 	pause.pressed.connect(_on_pause)
-	bar.add_child(pause)
+	right.add_child(pause)
 
 
-func _build_hud(col: VBoxContainer) -> void:
-	var panel := UI.panel("HudPanel")
-	col.add_child(panel)
+func _build_hud_details(panel: PanelContainer) -> VBoxContainer:
 	var box := UI.vbox(8)
 	panel.add_child(box)
 
@@ -127,9 +147,9 @@ func _build_hud(col: VBoxContainer) -> void:
 	var score_box := UI.vbox(0)
 	score_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	score_box.add_child(UI.label("SCORE", "TinyLabel"))
-	score_label = UI.label("0", "BigScoreLabel")
-	score_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	score_box.add_child(score_label)
+	detail_score_label = UI.label("0", "BigScoreLabel")
+	detail_score_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	score_box.add_child(detail_score_label)
 	top.add_child(score_box)
 
 	var progress_box := UI.vbox(2)
@@ -142,23 +162,20 @@ func _build_hud(col: VBoxContainer) -> void:
 
 	var row := UI.hbox(10)
 	box.add_child(row)
-
 	var time_stat := _make_stat("TIME", "HudLabel", 96)
 	time_label = time_stat["value"]
 	row.add_child(time_stat["root"])
 	row.add_child(UI.divider(true, 44))
-
 	var combo_stat := _make_stat("COMBO", "ComboLabel", 96)
 	combo_label = combo_stat["value"]
 	row.add_child(combo_stat["root"])
 	row.add_child(UI.divider(true, 44))
-
 	var tile_stat := _make_stat("TILES LEFT", "HudLabel", 110)
 	tiles_label = tile_stat["value"]
 	row.add_child(tile_stat["root"])
 	row.add_child(UI.hspacer())
-
 	box.add_child(_build_casino_hud())
+	return box
 
 
 func _build_casino_hud() -> Control:
@@ -220,39 +237,25 @@ func _make_stat(caption: String, variation: String, width: int) -> Dictionary:
 	return {"root": box, "value": value}
 
 
-func _build_rack(col: VBoxContainer) -> void:
-	var panel := UI.panel("CardPanel")
-	col.add_child(panel)
-	var row := UI.hbox(10)
-	panel.add_child(row)
-
-	var left := UI.vbox(4)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(left)
-
-	var title_row := UI.hbox(8)
-	left.add_child(title_row)
-	title_row.add_child(UI.label("MATCH RACK", "H2Label"))
-	title_row.add_child(UI.hspacer())
-	rack_info_label = UI.label("Fill all 6 slots for a BIG BONUS!", "GoldLabel", HORIZONTAL_ALIGNMENT_RIGHT, true)
-	rack_info_label.custom_minimum_size.x = 240.0
-	rack_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_row.add_child(rack_info_label)
-
-	rack_row = UI.hbox(6, BoxContainer.ALIGNMENT_CENTER)
-	left.add_child(rack_row)
+func _build_rack(parent: Control) -> void:
+	# Slim top-of-screen rack: one tile tall, no title/chrome.
+	rack_row = UI.hbox(4, BoxContainer.ALIGNMENT_CENTER)
+	rack_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rack_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	parent.add_child(rack_row)
 	for i in range(Balance.RACK_SLOTS):
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(56, 86)
+		slot.custom_minimum_size = Vector2(44, 84)
 		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(1, 1, 1, 0.06)
 		sb.border_color = Color(UI.GOLD, 0.45)
 		sb.set_border_width_all(2)
-		sb.corner_radius_top_left = 10
-		sb.corner_radius_top_right = 10
-		sb.corner_radius_bottom_left = 10
-		sb.corner_radius_bottom_right = 10
+		sb.corner_radius_top_left = 8
+		sb.corner_radius_top_right = 8
+		sb.corner_radius_bottom_left = 8
+		sb.corner_radius_bottom_right = 8
 		slot.add_theme_stylebox_override("panel", sb)
 		var center := CenterContainer.new()
 		center.name = "Center"
@@ -262,31 +265,10 @@ func _build_rack(col: VBoxContainer) -> void:
 		lbl.text = str(i + 1)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 24)
-		lbl.add_theme_color_override("font_color", Color(1,1,1,0.25))
+		lbl.add_theme_font_size_override("font_size", 20)
+		lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.25))
 		center.add_child(lbl)
 		rack_row.add_child(slot)
-
-	var hint := UI.label("Matched tiles go here. Each token lasts %d moves." % Balance.RACK_TOKEN_LIFE_MOVES, "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true)
-	left.add_child(hint)
-
-	magnify_panel = UI.panel("PreviewPanel")
-	magnify_panel.custom_minimum_size = Vector2(128, 0)
-	magnify_panel.visible = AppSettings.tile_magnifier
-	row.add_child(magnify_panel)
-	var mbox := UI.vbox(2)
-	mbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	magnify_panel.add_child(mbox)
-	mbox.add_child(UI.label("SELECTED", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
-	magnify_face = TextureRect.new()
-	magnify_face.custom_minimum_size = Vector2(88, 118)
-	magnify_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	magnify_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	magnify_face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	mbox.add_child(magnify_face)
-	magnify_label = UI.label("Tap a tile", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
-	magnify_label.custom_minimum_size = Vector2(112, 0)
-	mbox.add_child(magnify_label)
 	_refresh_rack_ui()
 
 
@@ -305,6 +287,127 @@ func _build_board(col: VBoxContainer) -> void:
 	board_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_view.tile_pressed.connect(_on_tile_pressed)
 	scroll.add_child(board_view)
+
+	# Floating score: does not consume any board layout height.
+	score_layer = Control.new()
+	score_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	score_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	score_layer.z_index = UI.OVERLAY_Z - 2
+	panel.add_child(score_layer)
+	score_chip = Button.new()
+	score_chip.add_theme_stylebox_override("normal", _score_chip_style(Color(0.02, 0.02, 0.05, 0.88), Color(UI.GOLD, 0.85)))
+	score_chip.add_theme_stylebox_override("hover", _score_chip_style(Color(0.08, 0.05, 0.09, 0.95), UI.GOLD_LIGHT))
+	score_chip.add_theme_stylebox_override("pressed", _score_chip_style(Color(0.12, 0.08, 0.05, 0.98), UI.GOLD_LIGHT))
+	score_chip.custom_minimum_size = Vector2(148, 52)
+	score_chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	score_chip.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	score_chip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	score_chip.offset_left = -74.0
+	score_chip.offset_right = 74.0
+	score_chip.offset_top = 6.0
+	score_chip.offset_bottom = 58.0
+	score_chip.focus_mode = Control.FOCUS_NONE
+	score_chip.tooltip_text = "Tap for score details"
+	score_chip.pressed.connect(_on_score_pressed)
+	score_layer.add_child(score_chip)
+	for child in score_chip.get_children():
+		if child is Label:
+			child.queue_free()
+	var chip_box := CenterContainer.new()
+	chip_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	chip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	score_chip.add_child(chip_box)
+	score_label = UI.label("0", "ScoreLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	score_label.add_theme_font_size_override("font_size", int(round(46.0 * (AppSettings.text_scale() if Engine.get_main_loop() != null else 1.0))))
+	chip_box.add_child(score_label)
+
+	_build_score_details()
+
+
+func _build_score_details() -> void:
+	_score_detail_layer = Control.new()
+	_score_detail_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_score_detail_layer.visible = false
+	_score_detail_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_score_detail_layer.z_index = UI.OVERLAY_Z - 1
+	_score_detail_layer.gui_input.connect(_on_score_detail_input)
+	add_child(_score_detail_layer)
+
+	_score_detail_panel = UI.panel("HudPanel")
+	_score_detail_panel.custom_minimum_size = Vector2(620, 0)
+	_score_detail_layer.add_child(_score_detail_panel)
+	var inner := _build_hud_details(_score_detail_panel)
+
+	rack_info_label = UI.label("", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
+	inner.add_child(rack_info_label)
+
+	magnify_panel = UI.panel("PreviewPanel")
+	magnify_panel.visible = AppSettings.tile_magnifier
+	inner.add_child(magnify_panel)
+	var mbox := UI.vbox(2)
+	mbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	magnify_panel.add_child(mbox)
+	mbox.add_child(UI.label("SELECTED", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	magnify_face = TextureRect.new()
+	magnify_face.custom_minimum_size = Vector2(72, 96)
+	magnify_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	magnify_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	magnify_face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mbox.add_child(magnify_face)
+	magnify_label = UI.label("Tap a tile", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
+	magnify_label.custom_minimum_size = Vector2(112, 0)
+	mbox.add_child(magnify_label)
+
+	_refresh_rack_ui()
+
+
+func _score_chip_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.corner_radius_top_left = 18
+	sb.corner_radius_top_right = 18
+	sb.corner_radius_bottom_left = 18
+	sb.corner_radius_bottom_right = 18
+	return sb
+
+
+func _on_score_pressed() -> void:
+	if _score_detail_layer == null or _score_detail_panel == null:
+		return
+	if _score_detail_layer.visible:
+		_close_score_details()
+	else:
+		_open_score_details()
+
+
+func _open_score_details() -> void:
+	_score_detail_layer.visible = true
+	var layer_size := _score_detail_layer.size
+	_score_detail_panel.custom_minimum_size = Vector2(minf(620.0, maxf(240.0, layer_size.x - 16.0)), 0.0)
+	var panel_size := _score_detail_panel.get_combined_minimum_size()
+	_score_detail_panel.size = panel_size
+	var anchor := score_chip.get_global_transform() * Vector2(score_chip.size.x * 0.5, score_chip.size.y)
+	var local_anchor := _score_detail_layer.get_global_transform().affine_inverse() * anchor
+	var x := clampf(local_anchor.x - panel_size.x * 0.5, 8.0, maxf(8.0, layer_size.x - panel_size.x - 8.0))
+	var y := clampf(local_anchor.y + 8.0, 8.0, maxf(8.0, layer_size.y - panel_size.y - 8.0))
+	_score_detail_panel.position = Vector2(x, y)
+	_update_hud()
+	_update_combo()
+	_update_casino_hud(Time.get_ticks_msec())
+
+
+func _close_score_details() -> void:
+	if _score_detail_layer != null:
+		_score_detail_layer.visible = false
+
+
+func _on_score_detail_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var local: Vector2 = _score_detail_layer.get_global_transform().affine_inverse() * event.global_position
+		if not _score_detail_panel.get_rect().has_point(local):
+			_close_score_details()
 
 
 func _build_actions(col: VBoxContainer) -> void:
@@ -382,6 +485,7 @@ func _load_board() -> bool:
 
 	board_view.build(model, layout, Economy.equipped_theme_id())
 	selected_tile = null
+	rack_preview.clear()
 	board_view.select_tile(null)
 	_update_magnifier(null)
 	_refresh_rack_ui()
@@ -463,12 +567,14 @@ func _on_tile_pressed(tile: MahjongTile) -> void:
 		board_view.select_tile(tile)
 		_update_magnifier(tile)
 		_show_matches_for(tile)
+		_set_rack_preview(tile)
 		AudioManager.play_sfx("select")
 		return
 
 	if selected_tile.slot_id == tile.slot_id:
 		selected_tile = null
 		board_view.select_tile(null)
+		_clear_rack_preview()
 		AudioManager.play_sfx("click")
 		return
 
@@ -481,6 +587,7 @@ func _on_tile_pressed(tile: MahjongTile) -> void:
 		board_view.select_tile(tile)
 		_update_magnifier(tile)
 		_show_matches_for(tile)
+		_set_rack_preview(tile)
 
 
 func _show_matches_for(tile: MahjongTile) -> void:
@@ -495,6 +602,7 @@ func _do_match(a: MahjongTile, b: MahjongTile) -> void:
 	board_view.select_tile(null)
 	board_view.clear_hint()
 	_update_magnifier(null)
+	_clear_rack_preview()
 
 	var now := Time.get_ticks_msec()
 	var golden := (1 if a.bonus == "gold" else 0) + (1 if b.bonus == "gold" else 0)
@@ -525,9 +633,19 @@ func _do_match(a: MahjongTile, b: MahjongTile) -> void:
 	var fever_started := bool(result["fever_started"])
 	var base_points := int(round(float(Balance.POINTS_PER_MATCH) * float(result["multiplier"])))
 	var combo_points := int(result["combo_points"])
-	var rack_result := _apply_rack_match(a, b)
-	var rack_points := int(rack_result.get("points", 0))
-	var rack_coins := int(rack_result.get("coins", 0))
+	var rack_result := _apply_rack_match(a, b, combos)
+	if bool(rack_result.get("protected", false)):
+		UI.toast(self, "RACK GUARDED!")
+	var rack_combo_points := int(rack_result.get("combo_points", 0))
+	var rack_combo_coins := int(rack_result.get("combo_coins", 0))
+	result["combo_points"] = combo_points + rack_combo_points
+	result["combo_coins"] = int(result["combo_coins"]) + rack_combo_coins
+	tracker.jackpot_charge = minf(
+		Balance.JACKPOT_CHARGE_MAX,
+		tracker.jackpot_charge + float(rack_result.get("combo_charge", 0.0))
+	)
+	var rack_points := int(rack_result.get("points", 0)) + rack_combo_points
+	var rack_coins := int(rack_result.get("coins", 0)) + rack_combo_coins
 	var total_points := base_points + combo_points + rack_points
 	var base_coins := Balance.coins_for_points(base_points)
 	var combo_coins := int(round(float(result["combo_coins"]) * (Balance.FEVER_COIN_MULT if fever_active else 1.0)))
@@ -647,9 +765,14 @@ func _check_achievements(combos: Array, result: Dictionary) -> void:
 func _spawn_score_popup(points: int, center: Vector2) -> void:
 	var popup := UI.label("+%d" % points, "PopupLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	popup.size = Vector2(200, 60)
-	popup.position = center - Vector2(100, 34)
-	popup.z_index = 4000
-	board_view.add_child(popup)
+	var global_center := board_view.get_global_transform() * center
+	var local_center: Vector2 = (_popup_layer.get_global_transform().affine_inverse() if _popup_layer != null else Transform2D.IDENTITY.affine_inverse()) * global_center
+	popup.position = local_center - Vector2(100, 34)
+	popup.z_index = 10
+	if _popup_layer != null:
+		_popup_layer.add_child(popup)
+	else:
+		add_child(popup)
 	if AppSettings.reduce_motion:
 		var hold := popup.create_tween()
 		hold.tween_interval(0.6)
@@ -681,6 +804,7 @@ func _on_undo() -> void:
 	board_view.select_tile(null)
 	board_view.clear_hint()
 	_update_magnifier(null)
+	_clear_rack_preview()
 
 	model.restore_pair(a, b)
 	board_view.restore_pair(a, b)
@@ -747,6 +871,7 @@ func _on_shuffle() -> void:
 	selected_tile = null
 	board_view.select_tile(null)
 	board_view.clear_hint()
+	_clear_rack_preview()
 	helper_uses += 1
 	_bump_stat("shuffles")
 	var now := Time.get_ticks_msec()
@@ -1026,6 +1151,12 @@ func _update_hud() -> void:
 	if score_label != null:
 		score_label.text = UI.format_number(score)
 		_style_score_label()
+		if score_chip != null:
+			var w := maxf(148.0, score_label.get_combined_minimum_size().x + 32.0)
+			score_chip.offset_left = -w * 0.5
+			score_chip.offset_right = w * 0.5
+	if detail_score_label != null:
+		detail_score_label.text = UI.format_number(score)
 	if time_label != null:
 		time_label.text = UI.format_time(elapsed)
 	if tiles_label != null:
@@ -1122,6 +1253,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		if _modal_active():
 			return
+		if _score_detail_layer != null and _score_detail_layer.visible:
+			_close_score_details()
+			get_viewport().set_input_as_handled()
+			return
 		if not completed:
 			_on_pause()
 			get_viewport().set_input_as_handled()
@@ -1148,16 +1283,23 @@ func _on_settings_changed() -> void:
 
 func _reset_rack() -> void:
 	rack_slots.clear()
-	rack_effects = {"x2_moves": 0, "time_moves": 0, "wild_moves": 0}
+	rack_preview.clear()
+	rack_group = ""
+	rack_effects = {"x2_matches": 0, "grace": 0, "wild_matches": 0}
 	rack_bonus_bank = 0
+	rack_streak = 0
+	rack_trio_awarded = false
 	_refresh_rack_ui()
 
 
 func _rack_state() -> Dictionary:
 	return {
+		"group": rack_group,
 		"slots": rack_slots.duplicate(true),
 		"effects": rack_effects.duplicate(true),
 		"bank": rack_bonus_bank,
+		"streak": rack_streak,
+		"trio_awarded": rack_trio_awarded,
 	}
 
 
@@ -1171,53 +1313,149 @@ func _load_rack_state(source: Dictionary) -> void:
 	if slots is Array:
 		for s in slots:
 			if s is Dictionary:
+				var face_id := str(s.get("face_id", ""))
+				var group_id := str(s.get("group_id", MatchRules.group_for(face_id)))
 				rack_slots.append({
-					"face_id": str(s.get("face_id", "")),
+					"face_id": face_id,
+					"group_id": group_id,
 					"bonus": str(s.get("bonus", "")),
-					"age": int(s.get("age", 0)),
 				})
+	rack_group = str(rack.get("group", ""))
+	if rack_group.is_empty() and not rack_slots.is_empty():
+		rack_group = str(rack_slots[0].get("group_id", ""))
 	var effects = rack.get("effects", {})
 	if effects is Dictionary:
-		for k in rack_effects.keys():
-			rack_effects[k] = maxi(0, int(effects.get(k, rack_effects[k])))
+		# Support legacy saves from the move-expiry rack.
+		rack_effects["x2_matches"] = maxi(0, int(effects.get("x2_matches", effects.get("x2_moves", 0))))
+		rack_effects["grace"] = maxi(0, int(effects.get("grace", effects.get("time_moves", 0))))
+		rack_effects["wild_matches"] = maxi(0, int(effects.get("wild_matches", effects.get("wild_moves", 0))))
 	rack_bonus_bank = maxi(0, int(rack.get("bank", 0)))
+	rack_streak = maxi(0, int(rack.get("streak", 0)))
+	rack_trio_awarded = bool(rack.get("trio_awarded", rack_slots.size() >= 3))
 	_refresh_rack_ui()
 
 
-func _apply_rack_match(a: MahjongTile, b: MahjongTile) -> Dictionary:
-	# Age existing tokens (expire by number of moves).
-	var next: Array = []
-	for slot in rack_slots:
-		var age := int(slot.get("age", 0)) + 1
-		var life := Balance.RACK_TOKEN_LIFE_MOVES
-		if int(rack_effects.get("time_moves", 0)) > 0:
-			life += Balance.RACK_SPECIAL_TIME_MOVES
-		if age < life:
-			slot["age"] = age
-			next.append(slot)
-	rack_slots = next
+func _set_rack_preview(tile: MahjongTile) -> void:
+	if tile == null:
+		_clear_rack_preview()
+		return
+	var group := str(tile.group_id)
+	if group.is_empty():
+		group = MatchRules.group_for(tile.face_id)
+	rack_preview = {
+		"face_id": tile.face_id,
+		"group_id": group,
+		"bonus": str(tile.bonus),
+	}
+	_refresh_rack_ui()
 
-	# Activate special effects from matched tiles (last X matches).
+
+func _clear_rack_preview() -> void:
+	if not rack_preview.is_empty():
+		rack_preview.clear()
+		_refresh_rack_ui()
+
+
+func _apply_rack_match(a: MahjongTile, b: MahjongTile, combo_ids: Array = []) -> Dictionary:
+	var totals := {"points": 0, "coins": 0, "charge": 0.0}
+	var reward := Balance.combo_reward_scale(maxi(1, combo))
+
+	var add_rack_combo := func(id: String) -> void:
+		var def := ComboDefs.get_def(id)
+		if def.is_empty() or combo_ids.has(id):
+			return
+		combo_ids.append(id)
+		var pts := int(round(float(def.get("points", 0)) * reward))
+		var cns := int(def.get("coins", 0))
+		if cns > 0:
+			cns = maxi(1, int(round(float(cns) * reward)))
+		totals["points"] = int(totals["points"]) + pts
+		totals["coins"] = int(totals["coins"]) + cns
+		totals["charge"] = float(totals["charge"]) + float(def.get("charge", 0.0))
+
+	var group_a := str(a.group_id)
+	if group_a.is_empty():
+		group_a = MatchRules.group_for(a.face_id)
+	var group_b := str(b.group_id)
+	if group_b.is_empty():
+		group_b = MatchRules.group_for(b.face_id)
+	var same_set := rack_slots.is_empty() or group_a == rack_group
+	var protected := false
+	var did_reset := false
+
+	# Grace (from combos / special tiles) protects the rack from one off-type reset.
+	if not same_set and int(rack_effects.get("grace", 0)) > 0:
+		rack_effects["grace"] = int(rack_effects["grace"]) - 1
+		protected = true
+		add_rack_combo.call("rack_guard")
+	elif not same_set:
+		rack_slots.clear()
+		rack_group = ""
+		rack_effects = {"x2_matches": 0, "grace": 0, "wild_matches": 0}
+		rack_bonus_bank = 0
+		rack_streak = 0
+		rack_trio_awarded = false
+		did_reset = true
+
+	# Activate special effects from matched tiles after any reset so new perks survive.
 	_apply_special_from_tile(a)
 	_apply_special_from_tile(b)
 
-	# Add new token for this match.
-	var token_bonus := ""
-	for t in [a, b]:
-		var bkind := str(t.bonus)
-		if not bkind.is_empty():
-			token_bonus = bkind
-			break
-	rack_slots.append({"face_id": a.face_id, "bonus": token_bonus, "age": 0})
-	if rack_slots.size() > Balance.RACK_SLOTS:
-		rack_slots = rack_slots.slice(rack_slots.size() - Balance.RACK_SLOTS, rack_slots.size())
+	# Existing combos feed the rack: guards, extra tokens, and effect boosts.
+	var extra_tokens := 0
+	var existing_combos: Array = combo_ids.duplicate()
+	for cid in existing_combos:
+		match str(cid):
+			"big3_suit", "suit_streak", "quad", "wind_sweep", "dragon_rally", "flower_power", "season_cycle":
+				rack_effects["grace"] = mini(2, maxi(int(rack_effects.get("grace", 0)), 1))
+				extra_tokens += 1
+			"rainbow_suits", "big3_rainbow", "speed_demon", "comeback":
+				rack_effects["wild_matches"] = maxi(int(rack_effects.get("wild_matches", 0)), Balance.RACK_SPECIAL_WILD_MATCHES)
+			"golden_pair", "scatter", "scatter_bonus":
+				extra_tokens += 1
+			"fever", "jackpot", "clean_finish":
+				rack_effects["x2_matches"] = maxi(int(rack_effects.get("x2_matches", 0)), Balance.RACK_SPECIAL_X2_MATCHES)
+				extra_tokens += 2
+
+	# Combo streaks grant rack protection (durable, not turn-based expiry).
+	if combo >= Balance.RACK_COMBO_GRACE_CHAIN and not rack_slots.is_empty():
+		rack_effects["grace"] = mini(2, maxi(int(rack_effects.get("grace", 0)), 1))
+
+	if not protected:
+		rack_group = group_a
+		rack_streak += 1
+		# Both tiles of the completed pair join the rack (preview tile + second tile).
+		_append_rack_token(a.face_id, group_a, str(a.bonus))
+		_append_rack_token(b.face_id, group_b, str(b.bonus))
+		# Gold/scatter bonus tiles and existing-combo rewards add extra tokens.
+		for t in [a, b]:
+			if str(t.bonus) in ["gold", "scatter", "rack_x2", "rack_time", "rack_wild"]:
+				extra_tokens += 1
+		for i in range(extra_tokens):
+			_append_rack_token(a.face_id, group_a, "")
+		if rack_streak >= 3 and rack_streak % 3 == 0:
+			add_rack_combo.call("rack_streak")
+		if not rack_trio_awarded and rack_slots.size() >= 3:
+			rack_trio_awarded = true
+			add_rack_combo.call("rack_trio")
+	else:
+		rack_streak = 0
+
+	if int(rack_effects.get("x2_matches", 0)) > 0:
+		add_rack_combo.call("rack_doubled")
+	if int(rack_effects.get("wild_matches", 0)) > 0:
+		add_rack_combo.call("rack_wild")
+	if tracker != null and tracker.is_fever(Time.get_ticks_msec()):
+		add_rack_combo.call("rack_fever")
+		if not protected and rack_slots.size() < Balance.RACK_SLOTS:
+			_append_rack_token(a.face_id, group_a, "")
 
 	# Score rack.
-	var mult := 1.0
-	if int(rack_effects.get("x2_moves", 0)) > 0:
+	var mult := 1.0 + 0.15 * float(maxi(0, rack_slots.size() - 1))
+	if int(rack_effects.get("x2_matches", 0)) > 0:
 		mult += 1.0
 	var points := int(round(float(Balance.RACK_MATCH_BASE) * mult))
-	if int(rack_effects.get("wild_moves", 0)) > 0:
+	if int(rack_effects.get("wild_matches", 0)) > 0:
 		points += 150
 	rack_bonus_bank += points
 	var coins := maxi(0, int(round(float(points) * Balance.COINS_PER_POINT * 0.25)))
@@ -1225,34 +1463,79 @@ func _apply_rack_match(a: MahjongTile, b: MahjongTile) -> Dictionary:
 	var filled := rack_slots.size() >= Balance.RACK_SLOTS
 	var fill_bonus := 0
 	if filled:
+		if _rack_is_monochrome():
+			add_rack_combo.call("rack_monochrome")
+		add_rack_combo.call("rack_full")
 		fill_bonus = Balance.RACK_FILL_BONUS + int(round(float(Balance.RACK_FILL_BONUS_PER_MULT) * mult))
 		points += fill_bonus
 		coins += maxi(1, int(round(float(fill_bonus) * Balance.COINS_PER_POINT * 0.25)))
 		rack_bonus_bank = 0
 		rack_slots.clear()
+		rack_group = ""
+		rack_streak = 0
+		rack_trio_awarded = false
+		rack_effects = {"x2_matches": 0, "grace": 0, "wild_matches": 0}
 		_show_rack_fill_bonus(fill_bonus)
 
-	# Consume effect durations (by matches).
-	for k in ["x2_moves", "time_moves", "wild_moves"]:
+	# Consume timed match effects (grace is only consumed when protecting a reset).
+	for k in ["x2_matches", "wild_matches"]:
 		if int(rack_effects.get(k, 0)) > 0:
 			rack_effects[k] = int(rack_effects[k]) - 1
 
 	_refresh_rack_ui()
-	return {"points": points, "coins": coins, "filled": filled, "fill_bonus": fill_bonus, "mult": mult}
+	return {
+		"points": points,
+		"coins": coins,
+		"filled": filled,
+		"fill_bonus": fill_bonus,
+		"mult": mult,
+		"protected": protected,
+		"reset": did_reset,
+		"combo_points": int(totals["points"]),
+		"combo_coins": int(totals["coins"]),
+		"combo_charge": float(totals["charge"]),
+	}
+
+
+func _append_rack_token(face_id: String, group_id: String, bonus: String) -> void:
+	if rack_slots.size() >= Balance.RACK_SLOTS:
+		return
+	rack_slots.append({
+		"face_id": face_id,
+		"group_id": group_id,
+		"bonus": bonus,
+	})
+
+
+func _rack_is_monochrome() -> bool:
+	if rack_slots.size() < Balance.RACK_SLOTS:
+		return false
+	var suit := ""
+	var groups := {}
+	for slot in rack_slots:
+		var face_id := str(slot.get("face_id", ""))
+		var s := ComboTracker.suit_for(face_id)
+		if s == "flower" or s == "season":
+			return false
+		if suit.is_empty():
+			suit = s
+		elif suit != s:
+			return false
+		groups[str(slot.get("group_id", face_id))] = true
+	return groups.size() >= 3
 
 
 func _apply_special_from_tile(tile: MahjongTile) -> void:
 	match str(tile.bonus):
 		"rack_x2":
-			rack_effects["x2_moves"] = maxi(int(rack_effects.get("x2_moves", 0)), Balance.RACK_SPECIAL_X2_MOVES)
+			rack_effects["x2_matches"] = maxi(int(rack_effects.get("x2_matches", 0)), Balance.RACK_SPECIAL_X2_MATCHES)
 		"rack_time":
-			rack_effects["time_moves"] = maxi(int(rack_effects.get("time_moves", 0)), Balance.RACK_SPECIAL_TIME_MOVES)
+			rack_effects["grace"] = maxi(int(rack_effects.get("grace", 0)), Balance.RACK_SPECIAL_GRACE_MATCHES)
 		"rack_wild":
-			rack_effects["wild_moves"] = maxi(int(rack_effects.get("wild_moves", 0)), Balance.RACK_SPECIAL_WILD_MOVES)
+			rack_effects["wild_matches"] = maxi(int(rack_effects.get("wild_matches", 0)), Balance.RACK_SPECIAL_WILD_MATCHES)
 		"gold":
-			# Small perk: keep rack warm for one more move.
-			if int(rack_effects.get("wild_moves", 0)) <= 0:
-				rack_effects["wild_moves"] = 1
+			# Small perk: protect the rack from one off-type match.
+			rack_effects["grace"] = maxi(int(rack_effects.get("grace", 0)), 1)
 
 
 func _show_rack_fill_bonus(amount: int) -> void:
@@ -1277,37 +1560,27 @@ func _refresh_rack_ui() -> void:
 		if center == null:
 			continue
 		for c in center.get_children():
+			center.remove_child(c)
 			c.queue_free()
 		var base_sb = slot.get_theme_stylebox("panel")
 		var sb: StyleBoxFlat = (base_sb.duplicate() if base_sb != null else StyleBoxFlat.new())
-		if i < rack_slots.size():
-			var token: Dictionary = rack_slots[i]
-			sb.bg_color = Color(0.16, 0.12, 0.06, 0.96)
-			sb.border_color = UI.GOLD_LIGHT
-			sb.set_border_width_all(3)
-			var vb := VBoxContainer.new()
-			vb.alignment = BoxContainer.ALIGNMENT_CENTER
-			vb.add_theme_constant_override("separation", 2)
+		var is_preview := not rack_preview.is_empty() and i == rack_slots.size()
+		var token: Dictionary = rack_preview if is_preview else {}
+		if i < rack_slots.size() or is_preview:
+			sb.bg_color = Color(0.16, 0.12, 0.06, 0.96) if not is_preview else Color(0.06, 0.12, 0.15, 0.88)
+			sb.border_color = UI.GOLD_LIGHT if int(rack_effects.get("grace", 0)) > 0 else (UI.SAPPHIRE if is_preview else UI.GOLD)
+			sb.set_border_width_all(2 if is_preview else 3)
 			var face := TextureRect.new()
-			face.custom_minimum_size = Vector2(68, 82)
+			face.custom_minimum_size = Vector2(42, 76)
 			face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			if is_preview:
+				face.modulate = Color(1, 1, 1, 0.65)
 			var face_id := str(token.get("face_id", ""))
 			if not face_id.is_empty() and ResourceLoader.exists(MatchRules.face_texture_path(face_id)):
 				face.texture = load(MatchRules.face_texture_path(face_id))
-			vb.add_child(face)
-			var age := int(token.get("age", 0))
-			var life := Balance.RACK_TOKEN_LIFE_MOVES
-			if int(rack_effects.get("time_moves", 0)) > 0:
-				life += Balance.RACK_SPECIAL_TIME_MOVES
-			var left := maxi(0, life - age)
-			var moves_label := Label.new()
-			moves_label.text = "%d moves" % left
-			moves_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			moves_label.add_theme_font_size_override("font_size", 16)
-			moves_label.add_theme_color_override("font_color", UI.CREAM)
-			vb.add_child(moves_label)
-			center.add_child(vb)
+			center.add_child(face)
 		else:
 			sb.bg_color = Color(1, 1, 1, 0.06)
 			sb.border_color = Color(UI.GOLD, 0.45)
@@ -1316,23 +1589,35 @@ func _refresh_rack_ui() -> void:
 			lbl.text = str(i + 1)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			lbl.add_theme_font_size_override("font_size", 28)
+			lbl.add_theme_font_size_override("font_size", 20)
 			lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.25))
 			center.add_child(lbl)
 		slot.add_theme_stylebox_override("panel", sb)
 
 	if rack_info_label != null:
 		var parts: Array = []
-		if int(rack_effects.get("x2_moves", 0)) > 0:
-			parts.append("RACK x2 (%d moves)" % int(rack_effects["x2_moves"]))
-		if int(rack_effects.get("time_moves", 0)) > 0:
-			parts.append("+TIME (%d moves)" % int(rack_effects["time_moves"]))
-		if int(rack_effects.get("wild_moves", 0)) > 0:
-			parts.append("WILD BONUS (%d moves)" % int(rack_effects["wild_moves"]))
-		if parts.is_empty():
-			rack_info_label.text = "Fill all %d slots for a BIG BONUS!" % Balance.RACK_SLOTS
+		if not rack_group.is_empty():
+			parts.append("%s ×%d/%d" % [_rack_group_name(rack_group), rack_slots.size(), Balance.RACK_SLOTS])
 		else:
-			rack_info_label.text = "  •  ".join(parts)
+			parts.append("Select and match the same tile set to fill the rack")
+		if int(rack_effects.get("grace", 0)) > 0:
+			parts.append("GUARD ×%d" % int(rack_effects["grace"]))
+		if int(rack_effects.get("x2_matches", 0)) > 0:
+			parts.append("RACK x2 (%d matches)" % int(rack_effects["x2_matches"]))
+		if int(rack_effects.get("wild_matches", 0)) > 0:
+			parts.append("WILD (+%d matches)" % int(rack_effects["wild_matches"]))
+		rack_info_label.text = "  •  ".join(parts)
+
+
+func _rack_group_name(group: String) -> String:
+	match group:
+		"flower":
+			return "Flowers"
+		"season":
+			return "Seasons"
+		"":
+			return ""
+	return MatchRules.face_label(group)
 
 
 func _update_magnifier(tile: MahjongTile) -> void:
@@ -1360,11 +1645,11 @@ func _bonus_name(kind: String) -> String:
 		"scatter":
 			return "Lantern bonus"
 		"rack_x2":
-			return "Rack x2 for 3 matches"
+			return "Rack x2 for %d matches" % Balance.RACK_SPECIAL_X2_MATCHES
 		"rack_time":
-			return "Rack +time for 2 matches"
+			return "Rack guard (1 off-type protected)"
 		"rack_wild":
-			return "Rack wild bonus for 2 matches"
+			return "Rack wild bonus for %d matches" % Balance.RACK_SPECIAL_WILD_MATCHES
 		_:
 			return str(kind).capitalize()
 
@@ -1373,21 +1658,27 @@ var _score_pulse: Tween
 
 
 func _style_score_label() -> void:
-	if score_label == null:
-		return
 	var col := UI.GOLD_LIGHT
-	var font_size := 88
+	var detail_size := 88
+	var chip_size := 42
 	if score >= 15000:
 		col = Color("#FF6AD5")
-		font_size = 118
+		detail_size = 118
+		chip_size = 48
 	elif score >= 6000:
 		col = Color("#FFB347")
-		font_size = 106
+		detail_size = 106
+		chip_size = 46
 	elif score >= 2000:
 		col = Color("#FFE27A")
-		font_size = 96
-	score_label.add_theme_color_override("font_color", col)
-	score_label.add_theme_font_size_override("font_size", int(round(float(font_size) * AppSettings.text_scale())))
+		detail_size = 96
+		chip_size = 44
+	if score_label != null:
+		score_label.add_theme_color_override("font_color", col)
+		score_label.add_theme_font_size_override("font_size", int(round(float(chip_size) * AppSettings.text_scale())))
+	if detail_score_label != null:
+		detail_score_label.add_theme_color_override("font_color", col)
+		detail_score_label.add_theme_font_size_override("font_size", int(round(float(detail_size) * AppSettings.text_scale())))
 
 
 func _animate_score_gain() -> void:

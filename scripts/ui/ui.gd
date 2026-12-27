@@ -18,7 +18,7 @@ const HOT_PINK := Color(1.0, 0.380, 0.680)
 const TRANSPARENT := Color(0, 0, 0, 0)
 const OVERLAY_Z := 4096
 
-const TUTORIAL_TEXT := "Tap two matching free tiles to clear them.\n\nA tile is free when nothing sits on top of it and at least one side is open.\n\nFlowers match any flower. Seasons match any season.\n\nMatch Rack: matched tiles go into the rack. Fill all 6 slots before they expire (counted by moves) for a BIG BONUS. Special tiles can boost rack points: x2, extra moves, and wild bonus.\n\nHint, Shuffle, and Undo are always unlimited. In Settings you can make text and tiles bigger, turn on High Contrast, and use the Tile Magnifier."
+const TUTORIAL_TEXT := "Tap two matching free tiles to clear them.\n\nA tile is free when nothing sits on top of it and at least one side is open.\n\nFlowers match any flower. Seasons match any season.\n\nMatch Rack: selecting a tile previews it on the rack; completing a pair adds both tiles. Match the same tile set in a row to fill all 6 slots for a BIG BONUS and rack combos. A different tile set resets the rack — combos and special tiles can guard it, double points, or add extra tokens. Tap the floating score for details.\n\nHint, Shuffle, and Undo are always unlimited. In Settings you can make text and tiles bigger, turn on High Contrast, and use the Tile Magnifier."
 
 static var _theme: Theme
 

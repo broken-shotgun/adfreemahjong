@@ -2,9 +2,11 @@ class_name Celebration
 extends Control
 
 const CELEBRATION_Z := 3500
+const BANNER_HEIGHT := 104.0
 
 var _fever_rect: ColorRect
 var _fever_tween: Tween
+var _banner_stack: Array = []
 
 
 func _ready() -> void:
@@ -34,7 +36,7 @@ func celebrate(result: Dictionary, global_center: Vector2, board: Control) -> vo
 	var offset := -30.0
 	var shown := 0
 	for def in defs:
-		if shown >= 3:
+		if shown >= 8:
 			break
 		var id := str(def.get("id", ""))
 		_banner(str(def.get("name", "")), ComboDefs.color(id), center + Vector2(0, offset), int(def.get("tier", 1)))
@@ -168,6 +170,7 @@ func clear_transient() -> void:
 		_fever_tween.kill()
 	_fever_tween = null
 	_fever_rect = null
+	_banner_stack.clear()
 	for child in get_children():
 		child.queue_free()
 
@@ -271,10 +274,14 @@ func _palette_for(combo_id: String) -> String:
 			return "dragon"
 		"flower_power", "season_cycle", "clean_finish":
 			return "jade"
-		"golden_pair", "big3_suit", "quad", "suit_streak", "jackpot":
+		"golden_pair", "big3_suit", "quad", "suit_streak", "jackpot", "rack_full", "rack_doubled", "rack_trio":
 			return "gold"
-		"scatter", "scatter_bonus":
+		"scatter", "scatter_bonus", "rack_guard", "rack_wild":
 			return "lantern"
+		"rack_streak", "rack_monochrome":
+			return "rainbow"
+		"rack_fever":
+			return "inferno"
 	return "default"
 
 
@@ -290,33 +297,84 @@ func _jackpot(amount: int, center: Vector2, board: Control) -> void:
 func _banner(text: String, color: Color, center: Vector2, tier: int) -> void:
 	if text.is_empty():
 		return
+	var area := _area_size()
+	var base_y := area.y * 0.40 - BANNER_HEIGHT * 0.5
+
+	# Push older banner alerts down; dismiss anything that would fall past the bottom.
+	var total := _banner_stack.size() + 1
+	for i in range(_banner_stack.size() - 1, -1, -1):
+		var entry: Dictionary = _banner_stack[i]
+		var older: Label = entry.get("label")
+		if older == null or not is_instance_valid(older):
+			_banner_stack.remove_at(i)
+			continue
+		var target_y := base_y + float(total - 1 - i) * BANNER_HEIGHT
+		if target_y + BANNER_HEIGHT > area.y - 8.0:
+			_dismiss_banner(entry, true)
+			continue
+		var move: Tween = entry.get("move_tween")
+		if move != null and move.is_valid():
+			move.kill()
+		entry["move_tween"] = older.create_tween()
+		(entry["move_tween"] as Tween).tween_property(older, "position:y", target_y, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 	var variation := "MegaLabel" if tier >= 4 else ("JackpotLabel" if tier >= 3 else "H1Label")
 	var label := UI.label(text, variation, HORIZONTAL_ALIGNMENT_CENTER)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.72))
 	label.add_theme_constant_override("shadow_outline_size", 16)
 	label.add_theme_constant_override("shadow_offset_y", 5)
-	label.size = Vector2(size.x, 96.0)
-	label.position = Vector2(0, center.y - 48.0)
+	label.size = Vector2(area.x, BANNER_HEIGHT)
+	label.position = Vector2(0, base_y)
 	label.pivot_offset = label.size * 0.5
 	label.z_index = 10
 	add_child(label)
+
+	var entry := {"label": label, "dying": false, "move_tween": null, "life_tween": null}
+	_banner_stack.append(entry)
 	if AppSettings.reduce_motion:
 		label.modulate.a = 0.0
 		var still := label.create_tween()
+		entry["life_tween"] = still
 		still.tween_property(label, "modulate:a", 1.0, 0.12)
 		still.tween_interval(0.9)
 		still.tween_property(label, "modulate:a", 0.0, 0.3)
-		still.tween_callback(label.queue_free)
+		still.tween_callback(func() -> void: _finish_banner(entry))
 		return
 	label.modulate.a = 0.0
 	label.scale = Vector2(0.55, 0.55)
+	var life := label.create_tween()
+	entry["life_tween"] = life
+	life.tween_property(label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	life.parallel().tween_property(label, "modulate:a", 1.0, 0.12)
+	life.tween_interval(0.55)
+	life.tween_property(label, "modulate:a", 0.0, 0.4)
+	life.tween_callback(func() -> void: _finish_banner(entry))
+
+
+func _finish_banner(entry: Dictionary) -> void:
+	_banner_stack.erase(entry)
+	var label: Label = entry.get("label")
+	if label != null and is_instance_valid(label):
+		label.queue_free()
+
+
+func _dismiss_banner(entry: Dictionary, fast: bool = false) -> void:
+	if bool(entry.get("dying", false)):
+		return
+	entry["dying"] = true
+	var move: Tween = entry.get("move_tween")
+	if move != null and move.is_valid():
+		move.kill()
+	var life: Tween = entry.get("life_tween")
+	if life != null and life.is_valid():
+		life.kill()
+	_banner_stack.erase(entry)
+	var label: Label = entry.get("label")
+	if label == null or not is_instance_valid(label):
+		return
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(label, "modulate:a", 1.0, 0.12)
-	tween.tween_interval(0.5)
-	tween.tween_property(label, "position:y", label.position.y - 34.0, 0.45)
-	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.45)
+	tween.tween_property(label, "modulate:a", 0.0, 0.16 if fast else 0.25)
 	tween.tween_callback(label.queue_free)
 
 

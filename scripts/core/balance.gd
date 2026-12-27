@@ -28,15 +28,15 @@ const JACKPOT_CONTRIB := 0.08
 const BONUS_SPIN_MIN := 1
 const BONUS_SPIN_MAX := 3
 
-# Senior-friendly match rack (tokens expire by moves)
+# Senior-friendly match rack (same tile set builds streak; different set resets)
 const RACK_SLOTS := 6
-const RACK_TOKEN_LIFE_MOVES := 4
-const RACK_MATCH_BASE := 120
-const RACK_FILL_BONUS := 1800
-const RACK_FILL_BONUS_PER_MULT := 450
-const RACK_SPECIAL_X2_MOVES := 3
-const RACK_SPECIAL_TIME_MOVES := 2 # extra life to existing/new tokens
-const RACK_SPECIAL_WILD_MOVES := 2 # adds flat bonus per rack match
+const RACK_MATCH_BASE := 90
+const RACK_FILL_BONUS := 1200
+const RACK_FILL_BONUS_PER_MULT := 300
+const RACK_SPECIAL_X2_MATCHES := 3
+const RACK_SPECIAL_GRACE_MATCHES := 1 # protects rack from one off-type reset
+const RACK_SPECIAL_WILD_MATCHES := 2 # adds flat bonus per rack match
+const RACK_COMBO_GRACE_CHAIN := 3 # combo chain that grants rack protection
 
 
 static func combo_multiplier(combo: int) -> float:

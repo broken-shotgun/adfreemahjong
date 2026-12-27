@@ -74,8 +74,8 @@ func _build_actions(center: VBoxContainer) -> void:
 	var resume := _resume()
 	if not resume.is_empty():
 		var resume_level := LevelCatalog.get_level(int(resume.get("level_id", 1)))
-		var name := str(resume_level.get("name", "Level 1"))
-		var cont := UI.button("Continue · %s" % name, "res://assets/ui/icon_play.svg", "PrimaryButton", 104)
+		var level_name := str(resume_level.get("name", "Level 1"))
+		var cont := UI.button("Continue · %s" % level_name, "res://assets/ui/icon_play.svg", "PrimaryButton", 104)
 		cont.pressed.connect(_continue_game)
 		actions.add_child(cont)
 
