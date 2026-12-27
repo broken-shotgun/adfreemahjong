@@ -13,7 +13,7 @@ func _ready() -> void:
 	var top := UI.top_bar("Journey", func() -> void: GameState.return_to_menu())
 	coin_label = top["coin_label"]
 	col.add_child(top["root"])
-	col.add_child(UI.label("Take your time. Every arrangement is solvable.", "MutedLabel"))
+	col.add_child(_wrapping_label("Take your time. Every arrangement is solvable.", "MutedLabel"))
 
 	_build_progress(col)
 	_build_resume(col)
@@ -36,7 +36,7 @@ func _ready() -> void:
 	_update_columns()
 	call_deferred("_scroll_to_current")
 
-	col.add_child(UI.label("Clear an arrangement to unlock the next.", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	col.add_child(_wrapping_label("Clear an arrangement to unlock the next.", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER))
 
 	Economy.coins_changed.connect(_on_coins_changed)
 	_on_coins_changed(Economy.coins())
@@ -52,12 +52,12 @@ func _build_progress(col: VBoxContainer) -> void:
 
 	var info := UI.vbox(0)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_child(UI.label("JOURNEY PROGRESS", "TinyLabel"))
-	info.add_child(UI.label("%d of %d arrangements cleared" % [cleared, LevelCatalog.level_count()], "H2Label"))
+	info.add_child(_wrapping_label("JOURNEY PROGRESS", "TinyLabel"))
+	info.add_child(_wrapping_label("%d of %d arrangements cleared" % [cleared, LevelCatalog.level_count()], "H2Label"))
 	row.add_child(info)
 
 	var bar := UI.progress_bar(float(cleared), float(LevelCatalog.level_count()), 16)
-	bar.custom_minimum_size = Vector2(220, 16)
+	bar.custom_minimum_size = Vector2(140, 16)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(bar)
 
@@ -104,8 +104,9 @@ func _make_card(level: Dictionary) -> PanelContainer:
 	var layout := LevelCatalog.layout_for_level(level_id)
 	var level_name := str(level.get("name", "Level %d" % level_id))
 
-	# A PASS-filtered panel lets drag gestures reach the ScrollContainer on
-	# touch screens; taps are detected manually so scrolling never opens a level.
+	# A PASS-filtered PanelContainer lets drag gestures reach the ScrollContainer
+	# on touch screens while still sizing its height to fit wrapped content.
+	# Taps are detected manually so scrolling never opens a level.
 	var card := UI.panel("CardPanel")
 	card.add_theme_stylebox_override("panel", UI.theme().get_stylebox("normal", "CardButton"))
 	card.custom_minimum_size = Vector2(320, 210)
@@ -132,7 +133,6 @@ func _make_card(level: Dictionary) -> PanelContainer:
 	)
 
 	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 8)
 	margin.add_theme_constant_override("margin_top", 8)
 	margin.add_theme_constant_override("margin_right", 8)
@@ -149,15 +149,15 @@ func _make_card(level: Dictionary) -> PanelContainer:
 	preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(preview)
-	var mini := MiniLayout.new()
-	mini.custom_minimum_size = Vector2(92, 92)
-	mini.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mini.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var pmini := MiniLayout.new()
+	pmini.custom_minimum_size = Vector2(92, 92)
+	pmini.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pmini.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if layout != null:
-		mini.set_layout(layout)
+		pmini.set_layout(layout)
 	if not unlocked:
-		mini.modulate = Color(1, 1, 1, 0.4)
-	preview.add_child(mini)
+		pmini.modulate = Color(1, 1, 1, 0.4)
+	preview.add_child(pmini)
 
 	var info := UI.vbox(4)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -166,17 +166,13 @@ func _make_card(level: Dictionary) -> PanelContainer:
 	row.add_child(info)
 
 	info.add_child(UI.label("LEVEL %02d" % level_id, "TinyLabel"))
-	info.add_child(UI.label(level_name, "H2Label", HORIZONTAL_ALIGNMENT_LEFT, true))
+	var name_label := UI.label(level_name, "H2Label", HORIZONTAL_ALIGNMENT_LEFT, true)
+	name_label.custom_minimum_size.x = 120.0
+	info.add_child(name_label)
 	var tile_count := 0 if layout == null else layout.slots.size()
 	info.add_child(UI.label("%d tiles" % tile_count, "MutedLabel"))
 
-	if not unlocked:
-		var lock_row := UI.hbox(8)
-		lock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lock_row.add_child(UI.icon("res://assets/ui/icon_lock.svg", 24))
-		lock_row.add_child(UI.label("Unlock after %d" % (level_id - 1), "MutedLabel"))
-		info.add_child(lock_row)
-	elif cleared:
+	if cleared:
 		info.add_child(UI.star_row(stars, 30))
 		info.add_child(UI.label("Best %s" % UI.format_number(int(record.get("best_score", 0))), "TinyLabel"))
 	else:
@@ -184,6 +180,14 @@ func _make_card(level: Dictionary) -> PanelContainer:
 		info.add_child(UI.label("Not played yet", "TinyLabel"))
 
 	return card
+
+
+func _wrapping_label(text: String, variation: String, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	# A small minimum width lets top-level labels wrap instead of forcing the
+	# whole column wider than the viewport on Android (safe-area insets).
+	var l := UI.label(text, variation, align, true)
+	l.custom_minimum_size.x = 140.0
+	return l
 
 
 func _set_scroll_passthrough(node: Node) -> void:

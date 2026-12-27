@@ -23,6 +23,7 @@ func _ready() -> void:
 
 	await _test_vault_tabs_and_filters()
 	await _test_level_select_scroll_input()
+	await _test_level_select_narrow_layout()
 	await _test_prize_unboxing_flow()
 	await _test_prize_box_tier_display()
 	await _test_vault_equip()
@@ -192,7 +193,73 @@ func _test_level_select_scroll_input() -> void:
 			SceneRouter._busy = busy_before
 			GameState.pending_level_id = level_before
 
+	var col: VBoxContainer = null
+	for child in screen.get_children():
+		if child is VBoxContainer:
+			col = child
+			break
+	_check(col != null, "level select has a screen column")
+	_check(col != null and col.get_combined_minimum_size().x <= vp.size.x,
+		"level select column minimum width fits the screen")
+	_check(scroll != null and scroll.get_global_rect().end.x <= vp.size.x + 1.0,
+		"level select scroll container stays inside the screen")
+	_check_level_select_layout(screen as Control, "normal text")
+
 	await _free_viewport()
+
+
+func _test_level_select_narrow_layout() -> void:
+	var text_size_before := AppSettings.text_size
+	AppSettings.text_size = "extra_large"
+	vp = _make_viewport()
+	vp.size = Vector2i(960, 1920)
+	var screen: Control = load("res://scenes/level_select.tscn").instantiate()
+	vp.add_child(screen)
+	await _settle()
+
+	_check_level_select_layout(screen, "extra-large text")
+
+	await _free_viewport()
+	AppSettings.text_size = text_size_before
+
+
+func _check_level_select_layout(screen: Control, label: String) -> void:
+	var screen_overflows := 0
+	for node in screen.find_children("*", "Control", true, false):
+		var control := node as Control
+		if control.get_global_rect().end.x > float(vp.size.x) + 1.0:
+			screen_overflows += 1
+	_check_eq(screen_overflows, 0, "level select fits the screen horizontally (%s)" % label)
+
+	var grid := screen.get("grid") as GridContainer
+	if grid == null or grid.get_child_count() < 2:
+		return
+	var card_overflows := 0
+	var row_mismatches := 0
+	var bad_gaps := 0
+	var separation := float(int(grid.get_theme_constant("h_separation")))
+	for idx in grid.get_child_count():
+		var card := grid.get_child(idx) as Control
+		var rect := card.get_global_rect()
+		for node in card.find_children("*", "Control", true, false):
+			var child := node as Control
+			var child_rect := child.get_global_rect()
+			if child_rect.end.y > rect.end.y + 1.0 or child_rect.end.x > rect.end.x + 1.0:
+				card_overflows += 1
+		if idx + 1 < grid.get_child_count():
+			var next_card := grid.get_child(idx + 1) as Control
+			var next_rect := next_card.get_global_rect()
+			if absf(rect.position.y - next_rect.position.y) < 1.0:
+				if absf(rect.size.y - next_rect.size.y) > 1.0:
+					row_mismatches += 1
+				if absf((next_rect.position.x - rect.end.x) - separation) > 1.0:
+					bad_gaps += 1
+			elif absf(rect.position.x - next_rect.position.x) < 1.0:
+				if absf((next_rect.position.y - rect.end.y) - separation) > 1.0:
+					bad_gaps += 1
+	_check_eq(card_overflows, 0, "level select card contents fit inside their panels (%s)" % label)
+	_check_eq(row_mismatches, 0, "level select cards align to a uniform row height (%s)" % label)
+	_check_eq(bad_gaps, 0, "level select grid spacing stays consistent (%s)" % label)
 
 
 func _push_mouse_button(vp: SubViewport, at: Vector2, pressed: bool) -> void:
