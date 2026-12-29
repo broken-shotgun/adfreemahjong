@@ -82,6 +82,11 @@ func default_data() -> Dictionary:
 		"jackpot_pot": Balance.JACKPOT_SEED,
 		"codex": {},
 		"achievements": {},
+		"helper_upgrades": {
+			"undo": 0,
+			"hint": 0,
+			"shuffle": 0,
+		},
 		"resume": null,
 	}
 
@@ -236,6 +241,16 @@ func achievements() -> Dictionary:
 	return data.get("achievements", {})
 
 
+func add_helper_upgrade(kind: String, amount: int = 1) -> int:
+	var upgrades: Dictionary = data.get("helper_upgrades", {})
+	if not upgrades.has(kind):
+		return -1
+	upgrades[kind] = maxi(0, int(upgrades.get(kind, 0)) + maxi(0, amount))
+	data["helper_upgrades"] = upgrades
+	save_game()
+	return int(upgrades[kind])
+
+
 func reset_progress() -> void:
 	var settings: Dictionary = data.get("settings", default_data()["settings"]).duplicate(true)
 	data = default_data()
@@ -251,6 +266,12 @@ func _migrate() -> void:
 		data["version"] = 1
 	if version < 2:
 		data["version"] = 2
+	# Helper limit upgrades (added with per-level helper limits).
+	var upgrades: Dictionary = data.get("helper_upgrades", {})
+	for k in ["undo", "hint", "shuffle"]:
+		if not upgrades.has(k):
+			upgrades[k] = 0
+	data["helper_upgrades"] = upgrades
 	# Accessibility defaults for existing saves (do not override explicit choices).
 	var settings: Dictionary = data.get("settings", {})
 	if not settings.has("text_size"):

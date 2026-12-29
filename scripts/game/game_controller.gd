@@ -48,6 +48,8 @@ var combo_label: Label
 var tiles_label: Label
 var progress: ProgressBar
 var undo_button: Button
+var hint_button: Button
+var shuffle_button: Button
 var heat_bar: ProgressBar
 var heat_caption: Label
 var fever_label: Label
@@ -55,12 +57,18 @@ var jackpot_label: Label
 var jackpot_bar: ProgressBar
 var scatter_icons: Array = []
 var rack_row: HBoxContainer
+var rack_panel: PanelContainer
 var rack_info_label: Label
 var magnify_panel: PanelContainer
 var magnify_face: TextureRect
 var magnify_label: Label
 var _score_detail_layer: Control
 var _score_detail_panel: PanelContainer
+
+var undo_left := 1
+var hint_left := 1
+var shuffle_left := 1
+var _drag_tile: MahjongTile = null
 
 
 func _ready() -> void:
@@ -239,10 +247,24 @@ func _make_stat(caption: String, variation: String, width: int) -> Dictionary:
 
 func _build_rack(parent: Control) -> void:
 	# Slim top-of-screen rack: one tile tall, no title/chrome.
+	rack_panel = PanelContainer.new()
+	rack_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rack_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var rack_sb := StyleBoxFlat.new()
+	rack_sb.bg_color = Color(0, 0, 0, 0.08)
+	rack_sb.border_color = Color(UI.GOLD, 0.15)
+	rack_sb.set_border_width_all(1)
+	rack_sb.corner_radius_top_left = 10
+	rack_sb.corner_radius_top_right = 10
+	rack_sb.corner_radius_bottom_left = 10
+	rack_sb.corner_radius_bottom_right = 10
+	rack_panel.add_theme_stylebox_override("panel", rack_sb)
+	parent.add_child(rack_panel)
 	rack_row = UI.hbox(4, BoxContainer.ALIGNMENT_CENTER)
-	rack_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rack_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	parent.add_child(rack_row)
+	rack_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rack_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rack_panel.add_child(rack_row)
 	for i in range(Balance.RACK_SLOTS):
 		var slot := PanelContainer.new()
 		slot.custom_minimum_size = Vector2(44, 84)
@@ -286,6 +308,8 @@ func _build_board(col: VBoxContainer) -> void:
 	board_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_view.tile_pressed.connect(_on_tile_pressed)
+	board_view.tile_drag_started.connect(_on_tile_drag_started)
+	board_view.tile_drag_ended.connect(_on_tile_drag_ended)
 	scroll.add_child(board_view)
 
 	# Floating score: does not consume any board layout height.
@@ -416,21 +440,18 @@ func _build_actions(col: VBoxContainer) -> void:
 
 	undo_button = UI.button("Undo", "res://assets/ui/icon_undo.svg", "SecondaryButton", 84)
 	undo_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	undo_button.tooltip_text = "Unlimited"
 	undo_button.pressed.connect(_on_undo)
 	row.add_child(undo_button)
 
-	var hint := UI.button("Hint", "res://assets/ui/icon_hint.svg", "SecondaryButton", 84)
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.tooltip_text = "Unlimited"
-	hint.pressed.connect(_on_hint)
-	row.add_child(hint)
+	hint_button = UI.button("Hint", "res://assets/ui/icon_hint.svg", "SecondaryButton", 84)
+	hint_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint_button.pressed.connect(_on_hint)
+	row.add_child(hint_button)
 
-	var shuffle := UI.button("Shuffle", "res://assets/ui/icon_shuffle.svg", "SecondaryButton", 84)
-	shuffle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shuffle.tooltip_text = "Unlimited"
-	shuffle.pressed.connect(_on_shuffle)
-	row.add_child(shuffle)
+	shuffle_button = UI.button("Shuffle", "res://assets/ui/icon_shuffle.svg", "SecondaryButton", 84)
+	shuffle_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shuffle_button.pressed.connect(_on_shuffle)
+	row.add_child(shuffle_button)
 
 
 func _load_board() -> bool:
@@ -456,6 +477,7 @@ func _load_board() -> bool:
 		return false
 
 	total_tiles = model.tiles.size()
+	_reset_helper_charges()
 
 	if resume.is_empty():
 		tracker.reset()
@@ -469,6 +491,9 @@ func _load_board() -> bool:
 				helper_uses = maxi(0, int(resume.get("helper_uses", 0)))
 				session_coins = maxi(0, int(resume.get("session_coins", 0)))
 				session_spin_bonus = maxi(0, int(resume.get("session_spin_bonus", 0)))
+				undo_left = maxi(0, int(resume.get("undo_left", undo_left)))
+				hint_left = maxi(0, int(resume.get("hint_left", hint_left)))
+				shuffle_left = maxi(0, int(resume.get("shuffle_left", shuffle_left)))
 				_load_history(resume.get("history", []))
 				_load_rack_state(resume)
 				if resume.get("tracker") is Dictionary:
@@ -495,8 +520,7 @@ func _load_board() -> bool:
 	_update_combo()
 	_update_casino_hud(Time.get_ticks_msec())
 
-	if model.remaining_count() > 0 and not model.has_moves():
-		UI.toast(self, "No moves left — shuffle is free.")
+	_ensure_playable_state("No moves left on this board.")
 	return true
 
 
@@ -553,8 +577,94 @@ func _process(delta: float) -> void:
 			board_view.clear_hint()
 
 
+func _on_tile_drag_started(tile: MahjongTile) -> void:
+	if completed or paused or model == null:
+		return
+	_drag_tile = tile
+	# Drag is for visibility; also primes selection.
+	if selected_tile == null:
+		selected_tile = tile
+		board_view.select_tile(tile)
+		_update_magnifier(tile)
+		_show_matches_for(tile)
+		_set_rack_preview(tile)
+
+
+func _on_tile_drag_ended(tile: MahjongTile, global_pos: Vector2) -> void:
+	var was := _drag_tile
+	_drag_tile = null
+	if completed or paused or model == null or tile == null:
+		return
+	if not model.is_present(tile):
+		return
+
+	# Dropping on the rack "locks" the tile into play (selection) without
+	# creating unsolvable states. If a matching tile is already selected,
+	# complete the pair.
+	if _is_point_over_rack(global_pos):
+		if selected_tile != null and selected_tile.slot_id != tile.slot_id and model.can_match(selected_tile, tile):
+			_do_match(selected_tile, tile)
+			return
+		# Lock/select this tile (safe: no board state change).
+		selected_tile = tile
+		board_view.select_tile(tile)
+		_update_magnifier(tile)
+		_show_matches_for(tile)
+		_set_rack_preview(tile)
+		AudioManager.play_sfx("select")
+		UI.toast(self, "Tile locked in. Tap a matching tile to clear.")
+		return
+
+	# Drag onto another matching free tile also completes a pair (safe).
+	var other := _tile_at_global(global_pos, tile.slot_id)
+	if other != null and model.can_match(tile, other):
+		selected_tile = tile
+		_do_match(tile, other)
+		return
+
+	# No actionable drop: keep it selected for visibility/tap pairing.
+	if was != null and model.is_present(was):
+		selected_tile = was
+		board_view.select_tile(was)
+		_update_magnifier(was)
+		_show_matches_for(was)
+		_set_rack_preview(was)
+
+
+func _is_point_over_rack(global_pos: Vector2) -> bool:
+	if rack_panel == null or not is_instance_valid(rack_panel):
+		return false
+	return rack_panel.get_global_rect().has_point(global_pos)
+
+
+func _tile_at_global(global_pos: Vector2, exclude_slot_id: int = -1) -> MahjongTile:
+	if board_view == null or model == null:
+		return null
+	var best: MahjongTile = null
+	var best_z := -999999
+	for slot_id in board_view.views.keys():
+		var sid := int(slot_id)
+		if sid == exclude_slot_id:
+			continue
+		var view: TileView = board_view.views.get(sid)
+		if view == null or not is_instance_valid(view) or not view.visible:
+			continue
+		if not view.get_global_rect().has_point(global_pos):
+			continue
+		var t: MahjongTile = model.get_tile(sid)
+		if t == null or not model.is_free(t):
+			continue
+		var z := t.z * 200 + int(t.y) * 2 + int(t.x)
+		if z > best_z:
+			best_z = z
+			best = t
+	return best
+
+
 func _on_tile_pressed(tile: MahjongTile) -> void:
 	if completed or paused or model == null:
+		return
+	if _drag_tile != null:
 		return
 	if not model.is_free(tile):
 		AudioManager.play_sfx("invalid")
@@ -697,8 +807,8 @@ func _do_match(a: MahjongTile, b: MahjongTile) -> void:
 
 	if model.is_clear():
 		_on_level_clear()
-	elif not model.has_moves():
-		UI.toast(self, "No moves left — shuffle is free.")
+	else:
+		_ensure_playable_state("No moves left after that match.")
 
 
 func _merge_combo_result(base: Dictionary, extra: Dictionary) -> void:
@@ -788,6 +898,9 @@ func _spawn_score_popup(points: int, center: Vector2) -> void:
 func _on_undo() -> void:
 	if completed or paused or model == null:
 		return
+	if undo_left <= 0:
+		UI.toast(self, "No undos left this level.")
+		return
 	if history.is_empty():
 		UI.toast(self, "Nothing to undo yet.")
 		return
@@ -815,6 +928,7 @@ func _on_undo() -> void:
 	score = maxi(0, score - points)
 	session_coins = maxi(0, session_coins - coins)
 	helper_uses += 1
+	undo_left = maxi(0, undo_left - 1)
 	if entry.get("jackpot_pot") != null:
 		Economy.set_jackpot_pot(int(entry["jackpot_pot"]))
 	if entry.get("tracker") is Dictionary:
@@ -842,10 +956,14 @@ func _on_undo() -> void:
 func _on_hint() -> void:
 	if completed or paused or model == null:
 		return
+	if hint_left <= 0:
+		UI.toast(self, "No hints left this level.")
+		return
 	var pair := model.hint_pair()
 	if pair.is_empty():
 		UI.toast(self, "No pair is free — try Shuffle.")
 		return
+	hint_left = maxi(0, hint_left - 1)
 	helper_uses += 1
 	_bump_stat("hints")
 	board_view.show_hint(pair)
@@ -858,14 +976,19 @@ func _on_hint() -> void:
 func _on_shuffle() -> void:
 	if completed or paused or model == null:
 		return
+	if shuffle_left <= 0:
+		UI.toast(self, "No shuffles left this level.")
+		_ensure_playable_state("No moves left.")
+		return
 	if model.remaining_count() <= 2:
-		UI.toast(self, "Only one pair left — you can finish this.")
+		UI.toast(self, "Only one pair left - you can finish this.")
 		return
 
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	if not model.shuffle(rng):
-		UI.toast(self, "This board could not be shuffled. Try Undo.")
+		UI.toast(self, "This board could not be shuffled.")
+		_ensure_playable_state("No moves left.")
 		return
 
 	selected_tile = null
@@ -873,6 +996,7 @@ func _on_shuffle() -> void:
 	board_view.clear_hint()
 	_clear_rack_preview()
 	helper_uses += 1
+	shuffle_left = maxi(0, shuffle_left - 1)
 	_bump_stat("shuffles")
 	var now := Time.get_ticks_msec()
 	tracker.notify_shuffle(now)
@@ -884,6 +1008,7 @@ func _on_shuffle() -> void:
 	_update_combo()
 	_update_casino_hud(now)
 	_update_hud()
+	_ensure_playable_state("No moves left after shuffle.")
 
 
 func _on_level_clear() -> void:
@@ -1164,10 +1289,9 @@ func _update_hud() -> void:
 	if progress != null:
 		progress.max_value = maxf(1.0, float(total_tiles))
 		progress.value = float(total_tiles - model.remaining_count())
-	if undo_button != null:
-		undo_button.disabled = history.is_empty()
 	if coin_label != null:
 		coin_label.text = UI.format_number(Economy.coins())
+	_refresh_helper_buttons()
 	_refresh_rack_ui()
 
 
@@ -1232,6 +1356,9 @@ func _save_resume() -> void:
 		"session_spin_bonus": session_spin_bonus,
 		"tracker": tracker.to_dict(),
 		"rack": _rack_state(),
+		"undo_left": undo_left,
+		"hint_left": hint_left,
+		"shuffle_left": shuffle_left,
 		"saved_at": Time.get_unix_time_from_system(),
 	})
 
@@ -1279,6 +1406,81 @@ func _on_settings_changed() -> void:
 		board_view.queue_redraw()
 	_refresh_rack_ui()
 	_update_hud()
+
+
+func _reset_helper_charges() -> void:
+	undo_left = maxi(0, Balance.BASE_UNDOS + _helper_upgrade_bonus("undo"))
+	hint_left = maxi(0, Balance.BASE_HINTS + _helper_upgrade_bonus("hint"))
+	shuffle_left = maxi(0, Balance.BASE_SHUFFLES + _helper_upgrade_bonus("shuffle"))
+
+
+func _helper_upgrade_bonus(kind: String) -> int:
+	# Stored as persistent upgrades (awarded from prize boxes).
+	return maxi(0, int(SaveManager.data.get("helper_upgrades", {}).get(kind, 0)))
+
+
+func _refresh_helper_buttons() -> void:
+	if undo_button != null:
+		undo_button.text = "Undo (%d)" % undo_left
+		undo_button.disabled = undo_left <= 0 or history.is_empty()
+		undo_button.tooltip_text = "%d left this level" % undo_left
+	if hint_button != null:
+		hint_button.text = "Hint (%d)" % hint_left
+		hint_button.disabled = hint_left <= 0
+		hint_button.tooltip_text = "%d left this level" % hint_left
+	if shuffle_button != null:
+		shuffle_button.text = "Shuffle (%d)" % shuffle_left
+		shuffle_button.disabled = shuffle_left <= 0
+		shuffle_button.tooltip_text = "%d left this level" % shuffle_left
+
+
+func _ensure_playable_state(context: String = "") -> void:
+	if completed or model == null:
+		return
+	if model.remaining_count() <= 0 or model.has_moves():
+		return
+	if shuffle_left > 0:
+		UI.toast(self, "%s Shuffle available (%d left)." % [context, shuffle_left])
+		return
+	_show_no_moves_modal(context)
+
+
+func _show_no_moves_modal(context: String = "") -> void:
+	if completed or _modal_active():
+		return
+	paused = true
+	_save_resume()
+	_modal = UI.show_modal(self, 760)
+	var content: VBoxContainer = _modal["content"]
+	UI.modal_title(content, "No Moves Left")
+	var body_text := "There are no matching free pairs left on this board."
+	if not context.is_empty():
+		body_text = context + "\n\n" + body_text
+	body_text += "\n\nNo shuffles remaining this level."
+	body_text += "\nUndo: %d   Hint: %d   Shuffle: %d" % [undo_left, hint_left, shuffle_left]
+	body_text += "\n\nYou can retry this level or pick another level."
+	UI.modal_body(content, body_text)
+	var row := UI.modal_buttons(content)
+	UI.modal_button(row, "Retry Level", true, func() -> void:
+		UI.close_modal(_modal)
+		_modal = {}
+		completed = true
+		SaveManager.clear_resume()
+		GameState.start_level(level_id, {})
+	)
+	UI.modal_button(row, "Level Select", false, func() -> void:
+		UI.close_modal(_modal)
+		_modal = {}
+		completed = true
+		GameState.return_to_map()
+	)
+	if undo_left > 0 and not history.is_empty():
+		UI.modal_button(row, "Use Undo (%d)" % undo_left, false, func() -> void:
+			UI.close_modal(_modal)
+			_modal = {}
+			paused = false
+			_on_undo()
+		)
 
 
 func _reset_rack() -> void:

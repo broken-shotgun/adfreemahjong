@@ -30,6 +30,7 @@ func _ready() -> void:
 	await _test_reduced_motion_reveal()
 	await _test_fire_effects()
 	await _test_gameplay()
+	await _test_helper_limits_and_deadlock()
 	await _test_rack_rules()
 	await _test_combo_banner_stack()
 	await _test_level_completion()
@@ -765,6 +766,89 @@ func _test_gameplay() -> void:
 	game.celebration.clear_transient()
 	await _free_viewport()
 	AppSettings.set_easy_mode(easy_before)
+
+
+func _test_helper_limits_and_deadlock() -> void:
+	var snapshot := _snapshot_save_data()
+	SaveManager.data["helper_upgrades"] = {"undo": 0, "hint": 0, "shuffle": 0}
+	SaveManager.save_game()
+
+	vp = _make_viewport()
+	GameState.pending_level_id = 1
+	GameState.pending_resume = {}
+	var game: Node = load("res://scenes/game_board.tscn").instantiate()
+	vp.add_child(game)
+	await _settle()
+
+	_check_eq(game.undo_left, Balance.BASE_UNDOS, "level starts with base undo attempts")
+	_check_eq(game.hint_left, Balance.BASE_HINTS, "level starts with base hint attempts")
+	_check_eq(game.shuffle_left, Balance.BASE_SHUFFLES, "level starts with base shuffle attempts")
+	_check_eq(game.undo_button.text, "Undo (%d)" % Balance.BASE_UNDOS, "undo button shows remaining attempts")
+	_check_eq(game.hint_button.text, "Hint (%d)" % Balance.BASE_HINTS, "hint button shows remaining attempts")
+	_check_eq(game.shuffle_button.text, "Shuffle (%d)" % Balance.BASE_SHUFFLES, "shuffle button shows remaining attempts")
+
+	# Dragging a free tile onto the rack locks it into play without changing the board.
+	var free_tile: MahjongTile = null
+	for t in game.model.tiles:
+		if game.model.is_free(t):
+			free_tile = t
+			break
+	_check(free_tile != null, "board has a free tile to drag")
+	if free_tile != null:
+		var remaining_before: int = int(game.model.remaining_count())
+		var view: TileView = game.board_view.views.get(free_tile.slot_id)
+		_check(view != null, "free tile has a view")
+		if view != null:
+			game._on_tile_drag_started(free_tile)
+			var rack_center: Vector2 = game.rack_panel.get_global_rect().get_center()
+			game._on_tile_drag_ended(free_tile, rack_center)
+			_check(game.selected_tile != null and game.selected_tile.slot_id == free_tile.slot_id, "dragging to the rack locks the tile into play")
+			_check_eq(game.model.remaining_count(), remaining_before, "rack lock does not remove tiles")
+
+	game._on_hint()
+	_check_eq(game.hint_left, Balance.BASE_HINTS - 1, "hint consumes one attempt")
+	_check(game.hint_button.disabled, "hint button disables at zero attempts")
+	game._on_hint()
+	_check_eq(game.hint_left, 0, "hint attempts cannot go negative")
+
+	game.shuffle_left = 0
+	game._show_no_moves_modal("Test deadlock.")
+	_check(game.paused, "no-moves modal pauses the game")
+	var modal_text := ""
+	for node in game._modal["content"].find_children("*", "Button", true, false):
+		modal_text += (node as Button).text + "\n"
+	for node in game._modal["content"].find_children("*", "Label", true, false):
+		modal_text += (node as Label).text + "\n"
+	_check("No Moves Left" in modal_text, "no-moves modal has a title")
+	_check("Test deadlock." in modal_text, "no-moves modal explains the situation")
+	_check("Retry Level" in modal_text and "Level Select" in modal_text, "no-moves modal offers retry and level select")
+
+	await _free_viewport()
+
+	# Persistent helper upgrades stack on top of per-level base attempts.
+	var grant := PrizeManager._grant({
+		"id": "upgrade_undo",
+		"name": "+1 Undo / Level",
+		"description": "Start every level with one extra Undo.",
+		"category": "helper",
+		"rarity": "rare",
+		"kind": "undo",
+		"amount": 1,
+	})
+	_check_eq(int(grant.get("upgrade_total", 0)), 1, "helper prize grant reports the new total")
+	_check_eq(int(SaveManager.data["helper_upgrades"]["undo"]), 1, "helper upgrade is saved")
+
+	vp = _make_viewport()
+	GameState.pending_level_id = 1
+	GameState.pending_resume = {}
+	game = load("res://scenes/game_board.tscn").instantiate()
+	vp.add_child(game)
+	await _settle()
+	_check_eq(game.undo_left, Balance.BASE_UNDOS + 1, "helper upgrade adds to per-level undo attempts")
+	_check_eq(game.hint_left, Balance.BASE_HINTS, "other helper attempts are unchanged")
+
+	await _free_viewport()
+	_restore_save_data(snapshot)
 
 
 func _test_rack_rules() -> void:

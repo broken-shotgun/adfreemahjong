@@ -18,7 +18,7 @@ const HOT_PINK := Color(1.0, 0.380, 0.680)
 const TRANSPARENT := Color(0, 0, 0, 0)
 const OVERLAY_Z := 4096
 
-const TUTORIAL_TEXT := "Tap two matching free tiles to clear them.\n\nA tile is free when nothing sits on top of it and at least one side is open.\n\nFlowers match any flower. Seasons match any season.\n\nMatch Rack: selecting a tile previews it on the rack; completing a pair adds both tiles. Match the same tile set in a row to fill all 6 slots for a BIG BONUS and rack combos. A different tile set resets the rack — combos and special tiles can guard it, double points, or add extra tokens. Tap the floating score for details.\n\nHint, Shuffle, and Undo are always unlimited. In Settings you can make text and tiles bigger, turn on High Contrast, and use the Tile Magnifier."
+const TUTORIAL_TEXT := "Tap two matching free tiles to clear them.\n\nA tile is free when nothing sits on top of it and at least one side is open.\n\nFlowers match any flower. Seasons match any season.\n\nMatch Rack: selecting a tile previews it on the rack; completing a pair adds both tiles. Match the same tile set in a row to fill all 6 slots for a BIG BONUS and rack combos. A different tile set resets the rack — combos and special tiles can guard it, double points, or add extra tokens. Tap the floating score for details.\n\nDrag a free tile onto the rack to lock it in, or onto a matching free tile to clear the pair.\n\nHint, Shuffle, and Undo have limited uses per level; prize boxes can grant permanent +1 upgrades. In Settings you can make text and tiles bigger, turn on High Contrast, and use the Tile Magnifier."
 
 static var _theme: Theme
 
@@ -661,6 +661,17 @@ static func prize_preview(prize: Dictionary, width: float = 220.0) -> Control:
 		holder.add_child(row)
 		row.add_child(tile_art(prize_id, "dragon_red", width * 0.42))
 		row.add_child(tile_art(prize_id, "flower_0", width * 0.42))
+		return holder
+	if str(prize.get("category", "")) == "helper":
+		var path := str(prize.get("icon", prize.get("asset_path", "")))
+		if ResourceLoader.exists(path):
+			var icon := TextureRect.new()
+			icon.texture = load(path)
+			icon.expand_mode = TextureRect.EXPAND_KEEP_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.custom_minimum_size = Vector2(width * 0.42, width * 0.42)
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.add_child(icon)
 		return holder
 	var path := str(prize.get("texture", StoreCatalog.background_texture_path(prize_id)))
 	if ResourceLoader.exists(path):

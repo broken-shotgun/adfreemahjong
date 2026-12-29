@@ -2,6 +2,8 @@ class_name BoardView
 extends Control
 
 signal tile_pressed(tile: MahjongTile)
+signal tile_drag_started(tile: MahjongTile)
+signal tile_drag_ended(tile: MahjongTile, global_pos: Vector2)
 
 const FELT := Color("#0d3f2f")
 const FELT_SHADOW := Color("#0b0812")
@@ -18,6 +20,7 @@ var black_hole: BlackHole
 var _tile_size := Vector2(80, 106)
 var _hint_ids: Array = []
 var _match_ids: Array = []
+var _drag_view: TileView
 
 
 func _ready() -> void:
@@ -50,6 +53,8 @@ func build(model_: BoardModel, layout_: LayoutData, theme_id_: String) -> void:
 		var view := TileView.new()
 		view.setup(tile, base_texture, theme_id)
 		view.pressed.connect(_on_view_pressed)
+		view.drag_started.connect(_on_view_drag_started)
+		view.drag_ended.connect(_on_view_drag_ended)
 		add_child(view)
 		views[tile.slot_id] = view
 		if not model.present[tile.slot_id]:
@@ -190,6 +195,49 @@ func _on_view_pressed(tile: MahjongTile) -> void:
 	tile_pressed.emit(tile)
 
 
+func _on_view_drag_started(tile: MahjongTile) -> void:
+	_drag_view = views.get(tile.slot_id)
+	tile_drag_started.emit(tile)
+
+
+func _on_view_drag_ended(tile: MahjongTile, global_pos: Vector2) -> void:
+	var view: TileView = views.get(tile.slot_id)
+	_drag_view = null
+	if view != null and is_instance_valid(view):
+		view.end_drag(false)
+		_layout_tiles()
+	tile_drag_ended.emit(tile, global_pos)
+
+
+func _process(_delta: float) -> void:
+	if _drag_view != null and is_instance_valid(_drag_view) and _drag_view.is_dragging():
+		_drag_view.drag_to_global(get_global_mouse_position())
+
+
+func cancel_drag(commit: bool = false) -> void:
+	if _drag_view != null and is_instance_valid(_drag_view):
+		_drag_view.end_drag(commit)
+		_layout_tiles()
+		update_free_state()
+	_drag_view = null
+
+
+func _tile_unit_w() -> float:
+	return LayoutData.TILE_W_UNITS
+
+
+func _tile_unit_h() -> float:
+	return LayoutData.TILE_H_UNITS
+
+
+func _board_pixel_size() -> Vector2:
+	var bounds := layout.bounds()
+	return Vector2(
+		bounds.size.x / _tile_unit_w() * _tile_size.x,
+		bounds.size.y / _tile_unit_h() * _tile_size.y
+	)
+
+
 func _draw() -> void:
 	if model == null or layout == null or size.x < 8.0 or size.y < 8.0:
 		return
@@ -197,7 +245,7 @@ func _draw() -> void:
 	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
 		return
 	var pad := minf(10.0, size.x * 0.015)
-	var board_size := Vector2(bounds.size.x * 0.5 * _tile_size.x, bounds.size.y * 0.5 * _tile_size.y)
+	var board_size := _board_pixel_size()
 	var origin := _board_origin(bounds)
 	var rect := Rect2(origin - Vector2(pad * 2.2, pad * 2.2), board_size + Vector2(pad * 4.4, pad * 4.4))
 	var rail := Rect2(rect.position - Vector2(4.0, 4.0), rect.size + Vector2(8.0, 8.0))
@@ -216,7 +264,7 @@ func _draw() -> void:
 
 
 func _board_origin(bounds: Rect2) -> Vector2:
-	var board_size := Vector2(bounds.size.x * 0.5 * _tile_size.x, bounds.size.y * 0.5 * _tile_size.y)
+	var board_size := _board_pixel_size()
 	var origin := (size - board_size) * 0.5
 	# If large tiles overflow the view (small screens / dense layouts), pin to top-left
 	# so the board stays reachable/visible instead of being centered off-screen.
@@ -238,22 +286,24 @@ func _layout_tiles() -> void:
 
 	var pad := minf(8.0, size.x * 0.01) if AppSettings.large_tiles else minf(10.0, size.x * 0.015)
 	var available := size - Vector2(pad, pad) * 2.0
+	var unit_w := _tile_unit_w()
+	var unit_h := _tile_unit_h()
 	var fit_w := minf(
-		available.x / (bounds.size.x * 0.5),
-		(available.y / (bounds.size.y * 0.5)) * 0.75
+		available.x / (bounds.size.x / unit_w),
+		(available.y / (bounds.size.y / unit_h)) * 0.75
 	)
 	var tile_w := fit_w
 	if AppSettings.large_tiles:
-		tile_w = minf(fit_w * 1.18, fit_w + 18.0)
-	# Senior-friendly minimum target; may overflow on tiny screens but keeps tiles readable.
-	var min_w := 44.0 if AppSettings.large_tiles else 34.0
+		tile_w = minf(fit_w * 1.16, fit_w + 20.0)
+	# Bigger, easier-to-read tiles; may overflow on dense layouts (scroll handles it).
+	var min_w := 62.0 if AppSettings.large_tiles else 50.0
 	tile_w = clampf(tile_w, minf(min_w, fit_w), maxf(fit_w, min_w))
 	var tile_h := tile_w * 4.0 / 3.0
 	_tile_size = Vector2(tile_w, tile_h)
 
-	var board_size := Vector2(bounds.size.x * 0.5 * tile_w, bounds.size.y * 0.5 * tile_h)
+	var board_size := _board_pixel_size()
 	var overflow := board_size.x > available.x + 2.0 or board_size.y > available.y + 2.0
-	custom_minimum_size = (board_size + Vector2(20, 20)) if overflow else Vector2.ZERO
+	custom_minimum_size = (board_size + Vector2(24, 24)) if overflow else Vector2.ZERO
 	var origin := _board_origin(bounds)
 
 	for tile in model.tiles:
@@ -261,8 +311,8 @@ func _layout_tiles() -> void:
 		if view == null:
 			continue
 		var local := Vector2(
-			(tile.x - bounds.position.x) * 0.5 * tile_w,
-			(tile.y - bounds.position.y) * 0.5 * tile_h
+			(tile.x - bounds.position.x) / unit_w * tile_w,
+			(tile.y - bounds.position.y) / unit_h * tile_h
 		)
 		view.size = _tile_size
 		view.set_board_position(origin + local)

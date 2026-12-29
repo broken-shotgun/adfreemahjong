@@ -112,10 +112,11 @@ func _test_shaders() -> void:
 
 func _test_prize_catalog() -> void:
 	var all := PrizeCatalog.all()
-	_check_eq(all.size(), 33, "prize catalog has 33 items")
+	var helper_count := PrizeCatalog.HELPER_UPGRADES.size()
+	_check_eq(all.size(), 33 + helper_count, "prize catalog has cosmetic + helper prizes")
 	_check_eq(PrizeCatalog.themes().size(), 17, "prize catalog has 17 tile sets")
 	_check_eq(PrizeCatalog.backgrounds().size(), 16, "prize catalog has 16 backdrops")
-	_check_eq(PrizeCatalog.total_count(), 33, "total prize count matches")
+	_check_eq(PrizeCatalog.total_count(), 33, "cosmetic prize count matches")
 	var key_price := int(PrizeCatalog.KEY_PRICE) if "KEY_PRICE" in PrizeCatalog else int(PrizeCatalog.BOX_PRICE)
 	_check_eq(key_price, 1500, "key price is 1500")
 	_check_eq(PrizeCatalog.max_price(), 1500, "max prize price is 1500")
@@ -136,7 +137,7 @@ func _test_prize_catalog() -> void:
 		_check(PrizeRarity.ORDER.has(rarity), "prize rarity is valid: %s" % id)
 		rarity_counts[rarity] = int(rarity_counts.get(rarity, 0)) + 1
 		var category := str(item.get("category", ""))
-		_check(category == "tileset" or category == "background", "prize category is valid: %s" % id)
+		_check(category == "tileset" or category == "background" or category == "helper", "prize category is valid: %s" % id)
 		if category == "tileset":
 			var base_path := str(item.get("base", ""))
 			_check(FileAccess.file_exists(base_path), "tile base asset exists: %s" % base_path)
@@ -144,6 +145,12 @@ func _test_prize_catalog() -> void:
 			_check(not str(item.get("accent", "")).is_empty(), "tile has accent: %s" % id)
 			if not legacy_theme_ids.has(id):
 				new_theme_count += 1
+		elif category == "helper":
+			var kind := str(item.get("kind", ""))
+			_check(kind == "undo" or kind == "hint" or kind == "shuffle", "helper upgrade kind is valid: %s" % id)
+			_check(int(item.get("amount", 0)) > 0, "helper upgrade amount is positive: %s" % id)
+			_check(FileAccess.file_exists(str(item.get("icon", ""))), "helper icon exists: %s" % id)
+			rarity_counts[rarity] = int(rarity_counts.get(rarity, 0)) - 1
 		else:
 			var texture_path := str(item.get("texture", ""))
 			_check(FileAccess.file_exists(texture_path), "background asset exists: %s" % texture_path)
@@ -507,7 +514,7 @@ func _test_bonus_tiles() -> void:
 	for index in bonus.keys():
 		_check(int(index) >= 0 and int(index) < layout.slots.size(), "bonus index is valid")
 		var kind := str(bonus[index])
-		_check(kind == "gold" or kind == "scatter", "bonus kind is known")
+		_check(["gold", "scatter", "rack_x2", "rack_time", "rack_wild"].has(kind), "bonus kind is known: %s" % kind)
 		if kind == "scatter":
 			scatter_count += 1
 			var face := str(generated["assignments"].get(index, ""))

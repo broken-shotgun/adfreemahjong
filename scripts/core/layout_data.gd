@@ -2,6 +2,10 @@ class_name LayoutData
 extends RefCounted
 
 const EPS := 0.001
+# Grid units per tile. Tiles are 2 units wide x 3 units high, so they can
+# stack off-center in a pyramid (half-width / third-height offsets).
+const TILE_W_UNITS := 2.0
+const TILE_H_UNITS := 3.0
 
 var id: String = ""
 var display_name: String = ""
@@ -51,13 +55,13 @@ func _build_adjacency() -> void:
 		var a: Dictionary = slots[i]
 		min_x = minf(min_x, a["x"])
 		min_y = minf(min_y, a["y"])
-		max_x = maxf(max_x, a["x"] + 2.0)
-		max_y = maxf(max_y, a["y"] + 2.0)
+		max_x = maxf(max_x, a["x"] + TILE_W_UNITS)
+		max_y = maxf(max_y, a["y"] + TILE_H_UNITS)
 		for j in range(i + 1, n):
 			var b: Dictionary = slots[j]
 			var dx: float = b["x"] - a["x"]
 			var dy: float = b["y"] - a["y"]
-			var overlap := absf(dx) < 2.0 - EPS and absf(dy) < 2.0 - EPS
+			var overlap := absf(dx) < TILE_W_UNITS - EPS and absf(dy) < TILE_H_UNITS - EPS
 			if overlap:
 				if a["z"] == b["z"]:
 					build_errors.append("Overlap on layer %d between slots %d and %d" % [a["z"], i, j])
@@ -65,7 +69,7 @@ func _build_adjacency() -> void:
 					covered_by[i].append(j)
 				else:
 					covered_by[j].append(i)
-			elif a["z"] == b["z"] and absf(dy) < 2.0 - EPS and absf(absf(dx) - 2.0) < EPS:
+			elif a["z"] == b["z"] and absf(dy) < TILE_H_UNITS - EPS and absf(absf(dx) - TILE_W_UNITS) < EPS:
 				if dx > 0.0:
 					right_blockers[i].append(j)
 					left_blockers[j].append(i)

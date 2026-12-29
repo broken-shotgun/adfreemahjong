@@ -13,6 +13,11 @@ const COMBO_REWARD_GROWTH := 0.06
 const MAX_UNLOCK_HOURS := 2.0
 const TARGET_COINS_PER_HOUR := 5000.0
 
+# Per-level helper attempts (base). Persistent upgrades add to these.
+const BASE_UNDOS := 1
+const BASE_HINTS := 1
+const BASE_SHUFFLES := 1
+
 const FEVER_MULT := 1.5
 const FEVER_COIN_MULT := 1.25
 const HEAT_MAX := 100.0

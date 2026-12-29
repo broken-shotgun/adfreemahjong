@@ -626,7 +626,13 @@ func _spawn_stage(result: Dictionary) -> void:
 	badge_row.add_child(UI.rarity_badge(rarity))
 	header.add_child(badge_row)
 
-	var heading := UI.label("DUPLICATE PRIZE" if bool(result.get("duplicate", false)) else "PRIZE UNLOCKED", "JackpotLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
+	var upgrade_kind := str(result.get("upgrade_kind", ""))
+	var heading_text := "PRIZE UNLOCKED"
+	if bool(result.get("duplicate", false)):
+		heading_text = "DUPLICATE PRIZE"
+	elif not upgrade_kind.is_empty():
+		heading_text = "HELPER UPGRADE"
+	var heading := UI.label(heading_text, "JackpotLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
 	if PrizeRarity.is_at_least(rarity, "epic"):
 		UI.apply_jackpot_shader(heading, 3.5)
 	header.add_child(heading)
@@ -658,6 +664,10 @@ func _spawn_stage(result: Dictionary) -> void:
 
 	if bool(result.get("duplicate", false)):
 		info.add_child(UI.label("Already in your vault · +%s J-coins consolation" % UI.format_number(int(result.get("refund", 0))), "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER, true))
+	elif not upgrade_kind.is_empty():
+		var amount := int(result.get("upgrade_amount", 1))
+		var total := int(result.get("upgrade_total", amount))
+		info.add_child(UI.label("+%d %s per level · Total +%d" % [amount, upgrade_kind.capitalize(), total], "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER, true))
 	else:
 		info.add_child(UI.label("Added to your vault", "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER))
 
@@ -761,7 +771,7 @@ func _show_odds() -> void:
 	UI.modal_body(content, "Guaranteed Rare+ item every %d boxes · Epic+ every %d · Legendary every %d." % [
 		PrizeManager.PITY_RARE, PrizeManager.PITY_EPIC, PrizeManager.PITY_LEGENDARY,
 	])
-	UI.modal_body(content, "Already-owned prizes refund J-coins instead of duplicating. Rarer items refund more.")
+	UI.modal_body(content, "Already-owned cosmetic prizes refund J-coins instead of duplicating. Helper upgrades stack permanently and add extra Hint, Shuffle, or Undo uses every level.")
 	var row := UI.modal_buttons(content)
 	UI.modal_button(row, "Close", true, func() -> void: UI.close_modal(modal))
 

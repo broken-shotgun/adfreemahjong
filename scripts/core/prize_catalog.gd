@@ -92,6 +92,42 @@ const THEMES := [
 	},
 ]
 
+const HELPER_UPGRADES := [
+	{
+		"id": "upgrade_undo",
+		"name": "+1 Undo / Level",
+		"description": "Start every level with one extra Undo.",
+		"price": BOX_PRICE,
+		"rarity": "rare",
+		"category": "helper",
+		"kind": "undo",
+		"amount": 1,
+		"icon": "res://assets/ui/icon_undo.svg",
+	},
+	{
+		"id": "upgrade_hint",
+		"name": "+1 Hint / Level",
+		"description": "Start every level with one extra Hint.",
+		"price": BOX_PRICE,
+		"rarity": "rare",
+		"category": "helper",
+		"kind": "hint",
+		"amount": 1,
+		"icon": "res://assets/ui/icon_hint.svg",
+	},
+	{
+		"id": "upgrade_shuffle",
+		"name": "+1 Shuffle / Level",
+		"description": "Start every level with one extra Shuffle.",
+		"price": BOX_PRICE,
+		"rarity": "epic",
+		"category": "helper",
+		"kind": "shuffle",
+		"amount": 1,
+		"icon": "res://assets/ui/icon_shuffle.svg",
+	},
+]
+
 const BACKGROUNDS := [
 	{
 		"id": "warm", "name": "Velvet Lounge", "description": "Warm champagne glow over a quiet lounge.",
@@ -188,6 +224,7 @@ static func all() -> Array:
 	var out: Array = []
 	out.append_array(THEMES)
 	out.append_array(BACKGROUNDS)
+	out.append_array(HELPER_UPGRADES)
 	return out
 
 

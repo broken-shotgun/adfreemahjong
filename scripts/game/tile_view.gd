@@ -2,8 +2,11 @@ class_name TileView
 extends Control
 
 signal pressed(tile: MahjongTile)
+signal drag_started(tile: MahjongTile)
+signal drag_ended(tile: MahjongTile, global_pos: Vector2)
 
 const MATCH_GLOW := Color(0.32, 0.56, 1.0) # sapphire hint accent
+const DRAG_THRESHOLD := 14.0
 
 var tile: MahjongTile
 
@@ -19,7 +22,11 @@ var _free := true
 var _hint := false
 var _match_hint := false
 var _removed := false
+var _dragging := false
+var _press_down := false
+var _press_pos := Vector2.ZERO
 var _base_position := Vector2.ZERO
+var _base_z_index := 0
 var _theme_id := "ivory"
 
 var _anim: Tween
@@ -38,7 +45,7 @@ func _ready() -> void:
 func setup(value: MahjongTile, base_texture: Texture2D, theme_id: String = "ivory") -> void:
 	tile = value
 	_theme_id = theme_id
-	custom_minimum_size = Vector2(24, 32)
+	custom_minimum_size = Vector2(40, 54)
 	tooltip_text = ""
 
 	_depth = Panel.new()
@@ -319,9 +326,64 @@ func _update_depth() -> void:
 	_depth.add_theme_stylebox_override("panel", UI.style(side, radius, edge, maxi(1, int(size.x * 0.012))))
 
 
+func is_dragging() -> bool:
+	return _dragging
+
+
+func begin_drag() -> void:
+	if _dragging or tile == null or _removed:
+		return
+	_dragging = true
+	_press_down = false
+	_base_z_index = z_index
+	z_index += 2000
+	scale = Vector2(1.06, 1.06)
+	modulate = Color(1, 1, 1, 0.96)
+	drag_started.emit(tile)
+
+
+func end_drag(commit: bool) -> void:
+	if not _dragging:
+		_press_down = false
+		return
+	_dragging = false
+	_press_down = false
+	modulate = Color.WHITE
+	scale = Vector2.ONE
+	z_index = _base_z_index
+	if not commit:
+		position = _base_position
+
+
+func drag_to_global(global_pos: Vector2) -> void:
+	if not _dragging:
+		return
+	var parent := get_parent() as Control
+	if parent == null:
+		return
+	var local := parent.get_global_transform().affine_inverse() * global_pos
+	position = local - size * 0.5
+
+
 func _gui_input(event: InputEvent) -> void:
 	if tile == null or _removed:
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		pressed.emit(tile)
-		accept_event()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_press_down = true
+			_press_pos = event.global_position
+			accept_event()
+		else:
+			var was_dragging := _dragging
+			var global_pos: Vector2 = event.global_position
+			_press_down = false
+			if was_dragging:
+				drag_ended.emit(tile, global_pos)
+			else:
+				# Tap (no drag threshold crossed).
+				pressed.emit(tile)
+			accept_event()
+	elif event is InputEventMouseMotion and _press_down and not _dragging:
+		if _free and event.global_position.distance_to(_press_pos) >= DRAG_THRESHOLD:
+			begin_drag()
+			accept_event()

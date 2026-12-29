@@ -341,16 +341,21 @@ func roll(box_tier: String = "common") -> Dictionary:
 		"description": str(chosen["description"]),
 		"category": str(chosen["category"]),
 		"rarity": PrizeRarity.normalize(str(chosen.get("rarity", "common"))),
-		"asset_path": str(chosen.get("base", chosen.get("texture", ""))),
+		"asset_path": str(chosen.get("base", chosen.get("texture", chosen.get("icon", "")))),
 		"box_tier": minimum,
 		"duplicate": false,
 		"refund": 0,
+		"kind": str(chosen.get("kind", "")),
+		"amount": int(chosen.get("amount", 0)),
 	}
 
 
 func owns(prize_id: String) -> bool:
 	var item := PrizeCatalog.find(prize_id)
 	if item.is_empty():
+		return false
+	if str(item["category"]) == "helper":
+		# Helper upgrades are repeatable/stackable prize rewards.
 		return false
 	if str(item["category"]) == "tileset":
 		return Economy.owns_theme(prize_id)
@@ -359,10 +364,13 @@ func owns(prize_id: String) -> bool:
 
 func collection_progress() -> Dictionary:
 	var owned := 0
+	var total := 0
 	for item in PrizeCatalog.all():
+		if str(item.get("category", "")) == "helper":
+			continue
+		total += 1
 		if owns(str(item["id"])):
 			owned += 1
-	var total := PrizeCatalog.total_count()
 	return {
 		"owned": owned,
 		"total": total,
@@ -458,8 +466,21 @@ func migrate_boutique() -> void:
 
 func _grant(result: Dictionary) -> Dictionary:
 	var prize_id := str(result.get("id", ""))
-	if PrizeCatalog.find(prize_id).is_empty():
+	var item := PrizeCatalog.find(prize_id)
+	if item.is_empty():
 		return result
+
+	if str(item.get("category", "")) == "helper":
+		var kind := str(item.get("kind", ""))
+		var amount := maxi(1, int(item.get("amount", 1)))
+		var new_value := SaveManager.add_helper_upgrade(kind, amount)
+		result["duplicate"] = false
+		result["refund"] = 0
+		result["upgrade_kind"] = kind
+		result["upgrade_amount"] = amount
+		result["upgrade_total"] = new_value
+		return result
+
 	if owns(prize_id):
 		var refund := PrizeRarity.duplicate_refund(str(result.get("rarity", "common")))
 		Economy.add_coins(refund, "duplicate_prize")
