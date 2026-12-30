@@ -94,7 +94,14 @@ func play_music() -> void:
 		return
 	if _music_player.playing:
 		return
-	_music_player.stream = load(MUSIC_PATH)
+	var music_stream := load(MUSIC_PATH) as AudioStreamWAV
+	if music_stream == null:
+		return
+	# Ensure gapless looping regardless of the WAV import loop settings.
+	# loop_end is in frames; leaving it at 0 makes the loop zero-length and stops playback.
+	music_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	music_stream.loop_end = int(round(music_stream.get_length() * float(music_stream.mix_rate)))
+	_music_player.stream = music_stream
 	_music_player.volume_db = _linear_to_db(AppSettings.music_volume)
 	_music_player.play()
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import struct
+import sys
 import wave
 from pathlib import Path
 
@@ -1290,6 +1291,12 @@ def note(name: str) -> float:
 
 
 def generate_audio() -> None:
+    placeholder_paths = [MUSIC / "ambient.wav"] + [
+        SFX / f"{name}.wav" for name in ("click", "select", "match", "invalid", "shuffle", "coin", "win")
+    ]
+    if "--force-audio" not in sys.argv and all(path.exists() for path in placeholder_paths):
+        print("audio: keeping existing licensed assets (pass --force-audio to regenerate placeholders)")
+        return
     write_wav(SFX / "click.wav", tone(920, 0.045, 0.25, "sine", 2.0))
     write_wav(SFX / "select.wav", mix(tone(660, 0.07, 0.22), tone(990, 0.07, 0.12)))
     write_wav(SFX / "match.wav", pad(mix(
