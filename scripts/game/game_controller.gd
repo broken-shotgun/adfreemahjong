@@ -59,6 +59,7 @@ var scatter_icons: Array = []
 var rack_row: HBoxContainer
 var rack_panel: PanelContainer
 var rack_info_label: Label
+var rack_empty_label: Label
 var magnify_panel: PanelContainer
 var magnify_face: TextureRect
 var magnify_label: Label
@@ -115,35 +116,19 @@ func _ready() -> void:
 func _build_header(col: VBoxContainer) -> void:
 	var bar := UI.hbox(8)
 	col.add_child(bar)
-	var back := UI.icon_button("res://assets/ui/icon_back.svg", 52, "Pause")
+	var back := UI.icon_button("res://assets/ui/icon_back.svg", 52, "Back")
 	back.pressed.connect(_on_back)
 	bar.add_child(back)
 
-	var left := UI.vbox(0)
-	left.custom_minimum_size = Vector2(150, 0)
-	var level_name := str(level.get("name", "Level %d" % level_id))
-	var title := UI.label("LV %d · %s" % [level_id, level_name.to_upper()], "TinyLabel")
-	title.max_lines_visible = 1
-	left.add_child(title)
-	var sub := UI.label("Tap score for details", "TinyLabel")
-	sub.modulate.a = 0.75
-	left.add_child(sub)
-	bar.add_child(left)
-
 	var rack_wrap := Control.new()
 	rack_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rack_wrap.custom_minimum_size = Vector2(0, 96)
+	rack_wrap.custom_minimum_size = Vector2(0, 132)
 	bar.add_child(rack_wrap)
 	_build_rack(rack_wrap)
 
-	var right := UI.hbox(6)
-	bar.add_child(right)
-	var pill := UI.coin_pill()
-	coin_label = pill["label"]
-	right.add_child(pill["root"])
 	var pause := UI.icon_button("res://assets/ui/icon_pause.svg", 52, "Pause")
 	pause.pressed.connect(_on_pause)
-	right.add_child(pause)
+	bar.add_child(pause)
 
 
 func _build_hud_details(panel: PanelContainer) -> VBoxContainer:
@@ -246,33 +231,57 @@ func _make_stat(caption: String, variation: String, width: int) -> Dictionary:
 
 
 func _build_rack(parent: Control) -> void:
-	# Slim top-of-screen rack: one tile tall, no title/chrome.
+	# Top rack: visible, glowing tray that holds full tile graphics.
 	rack_panel = PanelContainer.new()
 	rack_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rack_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var rack_sb := StyleBoxFlat.new()
-	rack_sb.bg_color = Color(0, 0, 0, 0.08)
-	rack_sb.border_color = Color(UI.GOLD, 0.15)
-	rack_sb.set_border_width_all(1)
-	rack_sb.corner_radius_top_left = 10
-	rack_sb.corner_radius_top_right = 10
-	rack_sb.corner_radius_bottom_left = 10
-	rack_sb.corner_radius_bottom_right = 10
+	rack_sb.bg_color = Color(0.05, 0.03, 0.07, 0.72)
+	rack_sb.border_color = Color(UI.GOLD_LIGHT, 0.95)
+	rack_sb.set_border_width_all(3)
+	rack_sb.corner_radius_top_left = 14
+	rack_sb.corner_radius_top_right = 14
+	rack_sb.corner_radius_bottom_left = 14
+	rack_sb.corner_radius_bottom_right = 14
+	rack_sb.shadow_color = Color(UI.GOLD_LIGHT, 0.35)
+	rack_sb.shadow_size = 10
+	rack_sb.shadow_offset = Vector2.ZERO
 	rack_panel.add_theme_stylebox_override("panel", rack_sb)
 	parent.add_child(rack_panel)
-	rack_row = UI.hbox(4, BoxContainer.ALIGNMENT_CENTER)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	rack_panel.add_child(margin)
+
+	var stack := Control.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(stack)
+
+	rack_row = UI.hbox(6, BoxContainer.ALIGNMENT_CENTER)
+	rack_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rack_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	rack_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rack_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rack_panel.add_child(rack_row)
+	stack.add_child(rack_row)
+
+	rack_empty_label = UI.label("Matched tiles go here", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
+	rack_empty_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rack_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rack_empty_label.modulate = Color(UI.CREAM, 0.82)
+	rack_empty_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(rack_empty_label)
+
 	for i in range(Balance.RACK_SLOTS):
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(44, 84)
-		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(1, 1, 1, 0.06)
-		sb.border_color = Color(UI.GOLD, 0.45)
+		sb.bg_color = Color(1, 1, 1, 0.05)
+		sb.border_color = Color(UI.GOLD, 0.35)
 		sb.set_border_width_all(2)
 		sb.corner_radius_top_left = 8
 		sb.corner_radius_top_right = 8
@@ -281,15 +290,8 @@ func _build_rack(parent: Control) -> void:
 		slot.add_theme_stylebox_override("panel", sb)
 		var center := CenterContainer.new()
 		center.name = "Center"
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		slot.add_child(center)
-		var lbl := Label.new()
-		lbl.name = "Empty"
-		lbl.text = str(i + 1)
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 20)
-		lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.25))
-		center.add_child(lbl)
 		rack_row.add_child(slot)
 	_refresh_rack_ui()
 
@@ -322,14 +324,14 @@ func _build_board(col: VBoxContainer) -> void:
 	score_chip.add_theme_stylebox_override("normal", _score_chip_style(Color(0.02, 0.02, 0.05, 0.88), Color(UI.GOLD, 0.85)))
 	score_chip.add_theme_stylebox_override("hover", _score_chip_style(Color(0.08, 0.05, 0.09, 0.95), UI.GOLD_LIGHT))
 	score_chip.add_theme_stylebox_override("pressed", _score_chip_style(Color(0.12, 0.08, 0.05, 0.98), UI.GOLD_LIGHT))
-	score_chip.custom_minimum_size = Vector2(148, 52)
+	score_chip.custom_minimum_size = Vector2(148, 56)
 	score_chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	score_chip.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	score_chip.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	score_chip.offset_left = -74.0
 	score_chip.offset_right = 74.0
 	score_chip.offset_top = 6.0
-	score_chip.offset_bottom = 58.0
+	score_chip.offset_bottom = 62.0
 	score_chip.focus_mode = Control.FOCUS_NONE
 	score_chip.tooltip_text = "Tap for score details"
 	score_chip.pressed.connect(_on_score_pressed)
@@ -337,11 +339,17 @@ func _build_board(col: VBoxContainer) -> void:
 	for child in score_chip.get_children():
 		if child is Label:
 			child.queue_free()
-	var chip_box := CenterContainer.new()
+	var chip_box := MarginContainer.new()
 	chip_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	chip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip_box.add_theme_constant_override("margin_left", 14)
+	chip_box.add_theme_constant_override("margin_right", 14)
+	chip_box.add_theme_constant_override("margin_top", 4)
+	chip_box.add_theme_constant_override("margin_bottom", 4)
 	score_chip.add_child(chip_box)
 	score_label = UI.label("0", "ScoreLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	score_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	score_label.add_theme_font_size_override("font_size", int(round(46.0 * (AppSettings.text_scale() if Engine.get_main_loop() != null else 1.0))))
 	chip_box.add_child(score_label)
 
@@ -358,7 +366,7 @@ func _build_score_details() -> void:
 	add_child(_score_detail_layer)
 
 	_score_detail_panel = UI.panel("HudPanel")
-	_score_detail_panel.custom_minimum_size = Vector2(620, 0)
+	_score_detail_panel.custom_minimum_size = Vector2(280, 0)
 	_score_detail_layer.add_child(_score_detail_panel)
 	var inner := _build_hud_details(_score_detail_panel)
 
@@ -1206,6 +1214,12 @@ func _show_pause() -> void:
 	_modal = UI.show_modal(self, 720)
 	var content: VBoxContainer = _modal["content"]
 	UI.modal_title(content, "Paused")
+
+	var coin_row := UI.hbox(10, BoxContainer.ALIGNMENT_CENTER)
+	coin_row.add_child(UI.icon("res://assets/ui/icon_coin.svg", 32))
+	coin_row.add_child(UI.label(UI.format_number(Economy.coins()), "GoldLabel", HORIZONTAL_ALIGNMENT_LEFT))
+	content.add_child(coin_row)
+
 	var body := UI.modal_body(content, "Your progress is saved automatically.\n\nLevel %d · %s\nTime %s · Score %s" % [
 		level_id,
 		str(level.get("name", "")),
@@ -1276,10 +1290,7 @@ func _update_hud() -> void:
 	if score_label != null:
 		score_label.text = UI.format_number(score)
 		_style_score_label()
-		if score_chip != null:
-			var w := maxf(148.0, score_label.get_combined_minimum_size().x + 32.0)
-			score_chip.offset_left = -w * 0.5
-			score_chip.offset_right = w * 0.5
+		_sync_score_chip_size()
 	if detail_score_label != null:
 		detail_score_label.text = UI.format_number(score)
 	if time_label != null:
@@ -1432,6 +1443,19 @@ func _refresh_helper_buttons() -> void:
 		shuffle_button.text = "Shuffle (%d)" % shuffle_left
 		shuffle_button.disabled = shuffle_left <= 0
 		shuffle_button.tooltip_text = "%d left this level" % shuffle_left
+
+
+func _sync_score_chip_size() -> void:
+	if score_chip == null or score_label == null:
+		return
+	var text_size := score_label.get_minimum_size()
+	var target_w := clampf(text_size.x + 36.0, 148.0, 420.0)
+	var target_h := maxf(56.0, text_size.y + 18.0)
+	score_chip.custom_minimum_size = Vector2(target_w, target_h)
+	score_chip.offset_left = -target_w * 0.5
+	score_chip.offset_right = target_w * 0.5
+	score_chip.offset_top = 6.0
+	score_chip.offset_bottom = 6.0 + target_h
 
 
 func _ensure_playable_state(context: String = "") -> void:
@@ -1751,13 +1775,71 @@ func _show_rack_fill_bonus(amount: int) -> void:
 	AudioManager.haptic(35)
 
 
+func _rack_tile_size() -> Vector2:
+	var tile_w := 62.0
+	if board_view != null and is_instance_valid(board_view) and board_view._tile_size.x > 1.0:
+		tile_w = board_view._tile_size.x
+	# Clamp so 6 slots fit the header on narrow/mobile layouts.
+	var available := 0.0
+	if rack_row != null and is_instance_valid(rack_row) and rack_row.size.x > 10.0:
+		available = rack_row.size.x
+	elif rack_panel != null and is_instance_valid(rack_panel) and rack_panel.size.x > 10.0:
+		available = rack_panel.size.x - 20.0
+	elif is_inside_tree():
+		available = get_viewport_rect().size.x * 0.45
+	if available <= 10.0:
+		available = 320.0
+	var max_w := (available - 36.0) / float(Balance.RACK_SLOTS)
+	tile_w = clampf(tile_w, 34.0, maxf(34.0, max_w))
+	tile_w = minf(tile_w, 84.0)
+	return Vector2(tile_w, tile_w * 4.0 / 3.0)
+
+
+func _make_rack_tile_art(face_id: String, tile_size: Vector2, preview: bool) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = tile_size
+	holder.size = tile_size
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var base := TextureRect.new()
+	base.texture = load(StoreCatalog.base_texture_path(Economy.equipped_theme_id()))
+	base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	base.stretch_mode = TextureRect.STRETCH_SCALE
+	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(base)
+
+	var face := TextureRect.new()
+	if not face_id.is_empty() and ResourceLoader.exists(MatchRules.face_texture_path(face_id)):
+		face.texture = load(MatchRules.face_texture_path(face_id))
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	face.anchor_left = 0.1
+	face.anchor_top = 0.1
+	face.anchor_right = 0.9
+	face.anchor_bottom = 0.9
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(face)
+
+	if preview:
+		holder.modulate = Color(1.0, 1.0, 1.0, 0.72)
+	return holder
+
+
 func _refresh_rack_ui() -> void:
 	if rack_row == null:
 		return
+	var tile_size := _rack_tile_size()
+	var show_empty := rack_slots.is_empty() and rack_preview.is_empty()
+	if rack_panel != null:
+		rack_panel.custom_minimum_size.y = tile_size.y + 30.0
+	if rack_empty_label != null:
+		rack_empty_label.visible = show_empty
 	for i in range(rack_row.get_child_count()):
 		var slot := rack_row.get_child(i) as PanelContainer
 		if slot == null:
 			continue
+		slot.custom_minimum_size = tile_size + Vector2(6, 6)
 		var center := slot.get_node_or_null("Center") as Control
 		if center == null:
 			continue
@@ -1767,40 +1849,37 @@ func _refresh_rack_ui() -> void:
 		var base_sb = slot.get_theme_stylebox("panel")
 		var sb: StyleBoxFlat = (base_sb.duplicate() if base_sb != null else StyleBoxFlat.new())
 		var is_preview := not rack_preview.is_empty() and i == rack_slots.size()
-		var token: Dictionary = rack_preview if is_preview else {}
-		if i < rack_slots.size() or is_preview:
-			sb.bg_color = Color(0.16, 0.12, 0.06, 0.96) if not is_preview else Color(0.06, 0.12, 0.15, 0.88)
-			sb.border_color = UI.GOLD_LIGHT if int(rack_effects.get("grace", 0)) > 0 else (UI.SAPPHIRE if is_preview else UI.GOLD)
-			sb.set_border_width_all(2 if is_preview else 3)
-			var face := TextureRect.new()
-			face.custom_minimum_size = Vector2(42, 76)
-			face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var token: Dictionary = rack_slots[i] if i < rack_slots.size() else (rack_preview if is_preview else {})
+		if not token.is_empty():
+			sb.bg_color = Color(0.14, 0.10, 0.05, 0.35) if not is_preview else Color(0.05, 0.10, 0.16, 0.25)
 			if is_preview:
-				face.modulate = Color(1, 1, 1, 0.65)
-			var face_id := str(token.get("face_id", ""))
-			if not face_id.is_empty() and ResourceLoader.exists(MatchRules.face_texture_path(face_id)):
-				face.texture = load(MatchRules.face_texture_path(face_id))
-			center.add_child(face)
+				sb.border_color = UI.SAPPHIRE
+			elif int(rack_effects.get("grace", 0)) > 0:
+				sb.border_color = UI.GOLD_LIGHT
+			else:
+				sb.border_color = UI.GOLD
+			sb.set_border_width_all(2 if is_preview else 3)
+			sb.shadow_color = Color(sb.border_color.r, sb.border_color.g, sb.border_color.b, 0.28)
+			sb.shadow_size = 5
+			sb.shadow_offset = Vector2.ZERO
+			center.add_child(_make_rack_tile_art(str(token.get("face_id", "")), tile_size, is_preview))
 		else:
-			sb.bg_color = Color(1, 1, 1, 0.06)
-			sb.border_color = Color(UI.GOLD, 0.45)
-			sb.set_border_width_all(2)
-			var lbl := Label.new()
-			lbl.text = str(i + 1)
-			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			lbl.add_theme_font_size_override("font_size", 20)
-			lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.25))
-			center.add_child(lbl)
+			sb.bg_color = Color(1, 1, 1, 0.03)
+			sb.border_color = Color(UI.GOLD, 0.18)
+			sb.set_border_width_all(1)
+			sb.shadow_color = Color(0, 0, 0, 0)
+			sb.shadow_size = 0
+			var placeholder := Control.new()
+			placeholder.custom_minimum_size = tile_size
+			placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			center.add_child(placeholder)
 		slot.add_theme_stylebox_override("panel", sb)
 
 	if rack_info_label != null:
 		var parts: Array = []
 		if not rack_group.is_empty():
 			parts.append("%s ×%d/%d" % [_rack_group_name(rack_group), rack_slots.size(), Balance.RACK_SLOTS])
-		else:
+		elif not show_empty:
 			parts.append("Select and match the same tile set to fill the rack")
 		if int(rack_effects.get("grace", 0)) > 0:
 			parts.append("GUARD ×%d" % int(rack_effects["grace"]))

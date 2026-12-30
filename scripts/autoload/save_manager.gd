@@ -245,7 +245,8 @@ func add_helper_upgrade(kind: String, amount: int = 1) -> int:
 	var upgrades: Dictionary = data.get("helper_upgrades", {})
 	if not upgrades.has(kind):
 		return -1
-	upgrades[kind] = maxi(0, int(upgrades.get(kind, 0)) + maxi(0, amount))
+	var cap := 25
+	upgrades[kind] = clampi(int(upgrades.get(kind, 0)) + maxi(0, amount), 0, cap)
 	data["helper_upgrades"] = upgrades
 	save_game()
 	return int(upgrades[kind])
@@ -269,8 +270,7 @@ func _migrate() -> void:
 	# Helper limit upgrades (added with per-level helper limits).
 	var upgrades: Dictionary = data.get("helper_upgrades", {})
 	for k in ["undo", "hint", "shuffle"]:
-		if not upgrades.has(k):
-			upgrades[k] = 0
+		upgrades[k] = clampi(int(upgrades.get(k, 0)), 0, 25)
 	data["helper_upgrades"] = upgrades
 	# Accessibility defaults for existing saves (do not override explicit choices).
 	var settings: Dictionary = data.get("settings", {})

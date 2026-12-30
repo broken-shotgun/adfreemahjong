@@ -60,10 +60,11 @@ func _sync_audio() -> void:
 
 
 func _slider_row(section: VBoxContainer, title: String, initial: float, on_change: Callable) -> Dictionary:
-	var row := UI.hbox(18)
+	var row := UI.hbox(12)
 	section.add_child(row)
 	var name_label := UI.label(title, "BodyLabel")
-	name_label.custom_minimum_size = Vector2(210, 0)
+	name_label.custom_minimum_size = Vector2(120, 0)
+	name_label.size_flags_horizontal = Control.SIZE_FILL
 	row.add_child(name_label)
 
 	var slider := HSlider.new()
@@ -71,14 +72,14 @@ func _slider_row(section: VBoxContainer, title: String, initial: float, on_chang
 	slider.max_value = 100.0
 	slider.step = 1.0
 	slider.value = clampf(initial * 100.0, 0.0, 100.0)
-	slider.custom_minimum_size = Vector2(0, 48)
+	slider.custom_minimum_size = Vector2(120, 48)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.focus_mode = Control.FOCUS_NONE
 	row.add_child(slider)
 
 	var value := UI.label("%d%%" % int(round(initial * 100.0)), "GoldLabel", HORIZONTAL_ALIGNMENT_RIGHT)
-	value.custom_minimum_size = Vector2(74, 0)
+	value.custom_minimum_size = Vector2(56, 0)
 	row.add_child(value)
 
 	slider.value_changed.connect(func(v: float) -> void:
@@ -119,16 +120,17 @@ func _build_gameplay(content: VBoxContainer) -> void:
 
 
 func _toggle_row(section: VBoxContainer, title: String, description: String, initial: bool, on_change: Callable) -> void:
-	var row := UI.hbox(18)
+	var row := UI.hbox(12)
 	section.add_child(row)
 	var info := UI.vbox(0)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_child(UI.label(title, "BodyLabel"))
+	info.size_flags_stretch_ratio = 1.0
+	info.add_child(UI.label(title, "BodyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	info.add_child(UI.label(description, "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	row.add_child(info)
 	var toggle := CheckButton.new()
 	toggle.button_pressed = initial
-	toggle.custom_minimum_size = Vector2(86, 54)
+	toggle.custom_minimum_size = Vector2(76, 54)
 	toggle.focus_mode = Control.FOCUS_NONE
 	toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	toggle.toggled.connect(func(enabled: bool) -> void:
@@ -139,16 +141,20 @@ func _toggle_row(section: VBoxContainer, title: String, description: String, ini
 
 
 func _option_row(section: VBoxContainer, title: String, description: String, values: Array, labels: Array, current: String, on_change: Callable) -> void:
-	var row := UI.hbox(18)
+	var row := UI.hbox(12)
 	section.add_child(row)
 	var info := UI.vbox(0)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_child(UI.label(title, "BodyLabel"))
+	info.size_flags_stretch_ratio = 1.0
+	info.add_child(UI.label(title, "BodyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	info.add_child(UI.label(description, "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	row.add_child(info)
 	var picker := OptionButton.new()
-	picker.custom_minimum_size = Vector2(220, 58)
+	picker.custom_minimum_size = Vector2(150, 56)
+	picker.size_flags_horizontal = Control.SIZE_FILL
+	picker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	picker.focus_mode = Control.FOCUS_NONE
+	picker.clip_text = true
 	var selected_idx := 0
 	for i in range(values.size()):
 		picker.add_item(str(labels[i]))
@@ -165,43 +171,43 @@ func _option_row(section: VBoxContainer, title: String, description: String, val
 
 func _build_data(content: VBoxContainer) -> void:
 	var section := _section(content, "Data")
-	var row := UI.hbox(18)
+	var row := UI.hbox(12)
 	section.add_child(row)
 	var info := UI.vbox(0)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_child(UI.label("Progress is stored on this device.", "BodyLabel"))
+	info.add_child(UI.label("Progress is stored on this device.", "BodyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	info.add_child(UI.label("Coins, unlocks, stars, and saved games live in your local save file.", "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	row.add_child(info)
 	var reset := UI.button("Reset progress", "", "DangerButton", 76)
-	reset.custom_minimum_size.x = 230
+	reset.custom_minimum_size.x = 170
 	reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	reset.pressed.connect(_confirm_reset)
 	row.add_child(reset)
 
-	var tutorial_row := UI.hbox(18)
+	var tutorial_row := UI.hbox(12)
 	section.add_child(UI.divider(false, 1))
 	section.add_child(tutorial_row)
 	var tutorial_info := UI.vbox(0)
 	tutorial_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tutorial_info.add_child(UI.label("How to play", "BodyLabel"))
-	tutorial_info.add_child(UI.label("Review matching, free tiles, and flowers.", "TinyLabel"))
+	tutorial_info.add_child(UI.label("Review matching, free tiles, and flowers.", "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	tutorial_row.add_child(tutorial_info)
 	var tutorial_button := UI.button("Review", "res://assets/ui/icon_help.svg", "SecondaryButton", 70)
-	tutorial_button.custom_minimum_size.x = 190
+	tutorial_button.custom_minimum_size.x = 150
 	tutorial_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tutorial_button.pressed.connect(_show_tutorial)
 	tutorial_row.add_child(tutorial_button)
 
-	var codex_row := UI.hbox(18)
+	var codex_row := UI.hbox(12)
 	section.add_child(UI.divider(false, 1))
 	section.add_child(codex_row)
 	var codex_info := UI.vbox(0)
 	codex_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	codex_info.add_child(UI.label("Combo Codex", "BodyLabel"))
-	codex_info.add_child(UI.label("Review combos, jackpots, and achievements.", "TinyLabel"))
+	codex_info.add_child(UI.label("Review combos, jackpots, and achievements.", "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
 	codex_row.add_child(codex_info)
 	var codex_button := UI.button("Open", "res://assets/ui/icon_combo.svg", "SecondaryButton", 70)
-	codex_button.custom_minimum_size.x = 190
+	codex_button.custom_minimum_size.x = 150
 	codex_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	codex_button.pressed.connect(func() -> void: SceneRouter.goto_combo_codex())
 	codex_row.add_child(codex_button)

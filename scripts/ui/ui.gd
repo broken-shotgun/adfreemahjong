@@ -220,7 +220,7 @@ static func label(text: String, variation: String = "BodyLabel", align: int = HO
 		# A sane minimum width keeps Container minimum-size calculation from
 		# wrapping the label to a single character per line and inflating layouts.
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 240.0
+		l.custom_minimum_size.x = 120.0
 	return l
 
 
@@ -566,8 +566,39 @@ static func show_modal(root: Control, width: int = 760) -> Dictionary:
 	var panel := panel("ModalPanel")
 	panel.custom_minimum_size = Vector2(width, 0)
 	center.add_child(panel)
+
+	var scroll := ScrollContainer.new()
+	configure_scroll(scroll)
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	panel.add_child(scroll)
+
 	var content := vbox(18)
-	panel.add_child(content)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+
+	var update := func() -> void:
+		if not is_instance_valid(layer) or not is_instance_valid(panel) or not is_instance_valid(scroll):
+			return
+		var insets := safe_insets(root)
+		var viewport_size := root.size
+		if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+			viewport_size = root.get_viewport_rect().size
+		var max_w := maxf(240.0, viewport_size.x - insets.x - insets.z - 24.0)
+		var target_w := minf(float(width), max_w)
+		panel.custom_minimum_size = Vector2(target_w, 0.0)
+		var max_h := maxf(160.0, viewport_size.y - insets.y - insets.w - 24.0)
+		# Allow the content to decide height, but cap the scroll area to the viewport.
+		var panel_overhead := 80.0
+		var desired := content.get_combined_minimum_size().y
+		scroll.custom_minimum_size.y = clampf(desired, 0.0, maxf(120.0, max_h - panel_overhead))
+		panel.custom_minimum_size.y = minf(max_h, panel.get_combined_minimum_size().y)
+
+	root.resized.connect(update)
+	panel.resized.connect(update)
+	content.resized.connect(update)
+	update.call()
+	update.call_deferred()
 
 	dim.color.a = 0.0
 	panel.modulate.a = 0.0
@@ -575,7 +606,7 @@ static func show_modal(root: Control, width: int = 760) -> Dictionary:
 	tween.set_parallel(true)
 	tween.tween_property(dim, "color:a", 0.78, 0.18)
 	tween.tween_property(panel, "modulate:a", 1.0, 0.2)
-	return {"layer": layer, "dim": dim, "panel": panel, "content": content}
+	return {"layer": layer, "dim": dim, "panel": panel, "scroll": scroll, "content": content}
 
 
 static func close_modal(modal: Dictionary) -> void:
@@ -614,6 +645,9 @@ static func modal_buttons(content: VBoxContainer) -> HBoxContainer:
 static func modal_button(row: HBoxContainer, text: String, primary: bool, on_press: Callable) -> Button:
 	var b := button(text, "", "PrimaryButton" if primary else "GhostButton", 84)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.x = 110.0
+	b.autowrap_mode = TextServer.AUTOWRAP_OFF
+	b.clip_text = false
 	if on_press.is_valid():
 		b.pressed.connect(on_press)
 	row.add_child(b)
