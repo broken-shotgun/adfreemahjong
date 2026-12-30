@@ -25,6 +25,10 @@ func _run() -> void:
 	_test_prize_catalog()
 	_test_prize_manager()
 	_test_prize_migration()
+	_test_save_v3_migration()
+	_test_daily_rewards()
+	_test_daily_puzzle_generation()
+	_test_mastery_and_time_trials()
 	_test_shaders()
 	print("")
 	if _failures == 0:
@@ -769,3 +773,102 @@ func _test_level_catalog() -> void:
 	for level in LevelCatalog.levels():
 		var layout_id := str(level["layout"])
 		_check(LevelCatalog.get_layout(layout_id) != null, "layout %s exists" % layout_id)
+
+
+func _test_save_v3_migration() -> void:
+	var snapshot := _snapshot_save_data()
+	var legacy := SaveManager.default_data()
+	legacy.erase("daily")
+	legacy.erase("mastery")
+	legacy.erase("time_trials")
+	legacy["version"] = 2
+	SaveManager.data = legacy
+	SaveManager.save_game()
+	SaveManager.load_game()
+	_check_eq(SaveManager.data["version"], 3, "v2 save migrates to v3")
+	_check(SaveManager.data.has("daily"), "migration adds daily block")
+	_check(SaveManager.data.has("mastery"), "migration adds mastery block")
+	_check(SaveManager.data.has("time_trials"), "migration adds time_trials block")
+	_check(SaveManager.daily_data().has("daily_puzzle_completions"), "migration adds daily puzzle history")
+	_check(SaveManager.mastery_data().has("claimed_levels"), "migration adds mastery claims")
+	_restore_save_data(snapshot)
+
+
+func _test_daily_rewards() -> void:
+	var snapshot := _snapshot_save_data()
+	SaveManager.data["daily"] = SaveManager.default_data()["daily"]
+	SaveManager.data["coins"] = 0
+	SaveManager.save_game()
+
+	_check_eq(DailyRewards.shift_date("2026-01-01", -1), "2025-12-31", "shift_date handles year boundaries")
+	_check_eq(DailyRewards.shift_date("2026-01-01", 1), "2026-01-02", "shift_date advances one day")
+	var first := DailyRewards.claim("2026-01-01")
+	_check_eq(int(first["streak"]), 1, "first daily claim starts streak 1")
+	_check_eq(int(first["total"]), Balance.daily_reward_for_streak(1)["total"], "first reward matches balance formula")
+	_check(DailyRewards.claim("2026-01-01").is_empty(), "double claim on same day is blocked")
+	_check_eq(Economy.coins(), int(first["total"]), "daily claim grants coins")
+
+	var second := DailyRewards.claim("2026-01-02")
+	_check_eq(int(second["streak"]), 2, "consecutive day increments streak")
+	_check_eq(DailyRewards.shift_date("2026-01-07", -1), "2026-01-06", "shift_date handles Jan 7")
+	_check_eq(str(DailyRewards.daily_data().get("last_claim_date", "")), "2026-01-02", "last claim date is persisted")
+	var seventh := DailyRewards.claim("2026-01-07")
+	_check_eq(int(seventh["streak"]), 7, "seventh consecutive day reaches milestone")
+	_check(int(seventh["milestone"]) > 0, "milestone day grants extra coins")
+	var twenty_eighth := DailyRewards.claim("2026-01-28")
+	_check_eq(int(twenty_eighth["streak"]), 28, "streak is uncapped")
+	_check(int(twenty_eighth["total"]) > int(seventh["total"]), "rewards keep scaling past milestones")
+
+	var reset := DailyRewards.claim("2026-02-10")
+	_check_eq(int(reset["streak"]), 1, "missed days reset streak to 1")
+	_check(DailyRewards.claim("2026-02-09").is_empty(), "backward clock cannot claim")
+
+	var coins_before := Economy.coins()
+	var puzzle := DailyRewards.complete_daily_puzzle("2026-02-10", 5000, 90.0, 3)
+	_check(bool(puzzle["first_clear"]), "first daily puzzle clear grants reward")
+	_check_eq(Economy.coins() - coins_before, Balance.DAILY_PUZZLE_CLEAR_COINS, "daily puzzle grants configured coins")
+	_check(DailyRewards.daily_puzzle_done("2026-02-10"), "daily puzzle completion is recorded")
+	var replay := DailyRewards.complete_daily_puzzle("2026-02-10", 6000, 80.0, 3)
+	_check(not bool(replay["first_clear"]), "replaying daily puzzle does not regrant reward")
+	_check_eq(Economy.coins() - coins_before, Balance.DAILY_PUZZLE_CLEAR_COINS, "replay grants no extra coins")
+	_restore_save_data(snapshot)
+
+
+func _test_daily_puzzle_generation() -> void:
+	var layout := LevelCatalog.get_layout(Balance.DAILY_PUZZLE_LAYOUT)
+	_check(layout != null, "daily mini layout exists")
+	if layout == null:
+		return
+	_check_eq(layout.slots.size(), 24, "daily mini board has 24 tiles")
+	_check(layout.validate().is_empty(), "daily mini layout is valid")
+	var a := BoardGenerator.generate_for_daily(layout, "2026-01-01")
+	var a_again := BoardGenerator.generate_for_daily(layout, "2026-01-01")
+	var b := BoardGenerator.generate_for_daily(layout, "2026-01-02")
+	_check_eq(a["seed"], a_again["seed"], "daily seed is deterministic for a date")
+	_check_eq(a["assignments"], a_again["assignments"], "daily board is deterministic for a date")
+	_check(a["seed"] != b["seed"], "different dates get different seeds")
+	_check(not Solvability.find_order(layout).is_empty(), "daily mini layout is solvable")
+
+
+func _test_mastery_and_time_trials() -> void:
+	_check_eq(MasteryDefs.level_for_three_stars(0), 1, "mastery starts at level 1")
+	_check_eq(MasteryDefs.level_for_three_stars(2), 2, "two 3-star clears raise mastery level")
+	_check_eq(MasteryDefs.prestige_index_for_level(1), 0, "first prestige tier is Bronze")
+	_check_eq(MasteryDefs.prestige_name_for_level(1), "Bronze", "starting prestige is Bronze")
+	_check_eq(MasteryDefs.prestige_index_for_level(11), 1, "prestige advances every 10 mastery levels")
+	_check_eq(MasteryDefs.prestige_name_for_level(11), "Silver", "second prestige is Silver")
+	_check(MasteryDefs.prestige_name_for_level(111).begins_with("Mythic"), "prestige names continue past the named tiers")
+	_check(Balance.time_trial_par_seconds(144) > Balance.time_trial_par_seconds(24), "bigger boards get more par time")
+	_check_eq(Balance.time_trial_medal(100.0, 100.0), "gold", "fast clear earns gold")
+	_check_eq(Balance.time_trial_medal(50.0, 100.0), "silver", "mid clear earns silver")
+	_check_eq(Balance.time_trial_medal(5.0, 100.0), "bronze", "slow clear earns bronze")
+	_check(Balance.time_trial_medal_coins("gold") > Balance.time_trial_medal_coins("silver"), "gold pays more than silver")
+
+	var snapshot := _snapshot_save_data()
+	SaveManager.data["time_trials"] = {"best": {}}
+	SaveManager.save_game()
+	_check(SaveManager.record_time_trial(1, 120.0, "bronze"), "first trial time is a record")
+	_check(not SaveManager.record_time_trial(1, 150.0, "bronze"), "slower trial time does not replace best")
+	_check(SaveManager.record_time_trial(1, 60.0, "gold"), "faster trial time improves record")
+	_check_eq(SaveManager.time_trial_record(1)["medal"], "gold", "best medal is retained")
+	_restore_save_data(snapshot)

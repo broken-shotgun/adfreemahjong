@@ -59,6 +59,10 @@ func spend(amount: int) -> bool:
 	if amount < 0 or not can_afford(amount):
 		return false
 	add_coins(-amount, "purchase")
+	var stats: Dictionary = SaveManager.data.get("stats", {})
+	stats["coins_spent"] = int(stats.get("coins_spent", 0)) + amount
+	SaveManager.data["stats"] = stats
+	SaveManager.save_game()
 	return true
 
 

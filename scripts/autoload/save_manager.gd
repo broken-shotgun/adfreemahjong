@@ -2,7 +2,7 @@ extends Node
 
 signal data_changed
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const SAVE_PATH := "user://save.json"
 const BACKUP_PATH := "user://save.bak.json"
 const TEMP_PATH := "user://save.tmp.json"
@@ -78,6 +78,12 @@ func default_data() -> Dictionary:
 			"golden_matches": 0,
 			"scatter_sets": 0,
 			"bonus_spins": 0,
+			"daily_claims": 0,
+			"daily_puzzles_cleared": 0,
+			"coins_spent": 0,
+			"retries_bought": 0,
+			"helpers_bought": 0,
+			"time_trials_cleared": 0,
 		},
 		"jackpot_pot": Balance.JACKPOT_SEED,
 		"codex": {},
@@ -86,6 +92,21 @@ func default_data() -> Dictionary:
 			"undo": 0,
 			"hint": 0,
 			"shuffle": 0,
+		},
+		"daily": {
+			"last_claim_date": "",
+			"streak": 0,
+			"best_streak": 0,
+			"total_claims": 0,
+			"last_daily_puzzle_date": "",
+			"daily_puzzle_completions": {},
+		},
+		"mastery": {
+			"claimed_levels": [],
+			"claimed_prestiges": [],
+		},
+		"time_trials": {
+			"best": {},
 		},
 		"resume": null,
 	}
@@ -259,6 +280,59 @@ func reset_progress() -> void:
 	save_game()
 
 
+func daily_data() -> Dictionary:
+	var raw: Variant = data.get("daily", {})
+	return raw if raw is Dictionary else {}
+
+
+func mastery_data() -> Dictionary:
+	var raw: Variant = data.get("mastery", {})
+	return raw if raw is Dictionary else {}
+
+
+func time_trial_data() -> Dictionary:
+	var raw: Variant = data.get("time_trials", {})
+	return raw if raw is Dictionary else {}
+
+
+func three_star_count() -> int:
+	var levels: Dictionary = data.get("progress", {}).get("levels", {})
+	var count := 0
+	for key in levels.keys():
+		var entry: Variant = levels[key]
+		if entry is Dictionary and int(entry.get("stars", 0)) >= 3:
+			count += 1
+	return count
+
+
+func record_time_trial(level_id: int, seconds: float, medal: String) -> bool:
+	var trial_data := time_trial_data()
+	var best: Dictionary = trial_data.get("best", {})
+	var key := str(level_id)
+	var existing: Dictionary = best.get(key, {})
+	var rank := {"bronze": 1, "silver": 2, "gold": 3}
+	var improved := not existing.has("time") or seconds < float(existing.get("time", INF))
+	var old_medal := str(existing.get("medal", ""))
+	var best_medal := medal
+	if int(rank.get(medal, 0)) < int(rank.get(old_medal, 0)):
+		best_medal = old_medal
+	best[key] = {
+		"time": minf(float(existing.get("time", INF)), seconds) if existing.has("time") else seconds,
+		"medal": best_medal,
+	}
+	trial_data["best"] = best
+	data["time_trials"] = trial_data
+	add_stat("time_trials_cleared")
+	save_game()
+	return improved
+
+
+func time_trial_record(level_id: int) -> Dictionary:
+	var best: Dictionary = time_trial_data().get("best", {})
+	var entry: Variant = best.get(str(level_id), {})
+	return entry if entry is Dictionary else {}
+
+
 func _migrate() -> void:
 	# Version 1 was the original boutique schema. PrizeManager performs the
 	# one-time refund conversion after all autoloads are ready.
@@ -267,6 +341,8 @@ func _migrate() -> void:
 		data["version"] = 1
 	if version < 2:
 		data["version"] = 2
+	if version < 3:
+		data["version"] = 3
 	# Helper limit upgrades (added with per-level helper limits).
 	var upgrades: Dictionary = data.get("helper_upgrades", {})
 	for k in ["undo", "hint", "shuffle"]:
@@ -283,6 +359,25 @@ func _migrate() -> void:
 	if not settings.has("tile_magnifier"):
 		settings["tile_magnifier"] = false
 	data["settings"] = settings
+	# Daily streak, mastery, and time trial sections (v3).
+	var daily_defaults: Dictionary = default_data()["daily"]
+	var daily: Dictionary = data.get("daily", {})
+	for key in daily_defaults.keys():
+		if not daily.has(key):
+			daily[key] = daily_defaults[key]
+	if not (daily["daily_puzzle_completions"] is Dictionary):
+		daily["daily_puzzle_completions"] = {}
+	data["daily"] = daily
+	var mastery: Dictionary = data.get("mastery", {})
+	if not (mastery.get("claimed_levels", []) is Array):
+		mastery["claimed_levels"] = []
+	if not (mastery.get("claimed_prestiges", []) is Array):
+		mastery["claimed_prestiges"] = []
+	data["mastery"] = mastery
+	var trials: Dictionary = data.get("time_trials", {})
+	if not (trials.get("best", {}) is Dictionary):
+		trials["best"] = {}
+	data["time_trials"] = trials
 
 
 func _merge(defaults: Variant, loaded: Variant) -> Variant:

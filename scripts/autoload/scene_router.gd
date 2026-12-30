@@ -76,3 +76,8 @@ func goto_game(level_id: int, use_resume: bool = true) -> void:
 	if not use_resume:
 		GameState.pending_resume = {}
 	goto(GAME_BOARD)
+
+
+func goto_board() -> void:
+	# GameState has already configured pending_mode / pending_level_id / pending_resume.
+	goto(GAME_BOARD)

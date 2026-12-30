@@ -9,6 +9,11 @@ static func seed_for(layout_id: String, level_id: int) -> int:
 	return text.hash() & 0x7fffffff
 
 
+static func daily_seed_for(date_key: String) -> int:
+	var text := "jade-mahjong:daily:%s:v%d" % [date_key, GENERATOR_VERSION]
+	return text.hash() & 0x7fffffff
+
+
 static func generate(layout: LayoutData, seed_value: int) -> Dictionary:
 	var slot_count := layout.slots.size()
 	if slot_count < 2 or slot_count % 2 != 0 or slot_count > 144:
@@ -114,6 +119,10 @@ static func assign_bonuses(layout: LayoutData, assignments: Dictionary, rng: Ran
 
 static func generate_for_level(layout: LayoutData, level_id: int) -> Dictionary:
 	return generate(layout, seed_for(layout.id, level_id))
+
+
+static func generate_for_daily(layout: LayoutData, date_key: String) -> Dictionary:
+	return generate(layout, daily_seed_for(date_key))
 
 
 static func _shuffle(values: Array, rng: RandomNumberGenerator) -> void:

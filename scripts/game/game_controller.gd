@@ -71,18 +71,40 @@ var hint_left := 1
 var shuffle_left := 1
 var _drag_tile: MahjongTile = null
 
+# Retention modes: normal | daily | time_trial
+var game_mode := "normal"
+var daily_date := ""
+var time_par := 0.0
+var time_left := 0.0
+var bought_undo := false
+var bought_hint := false
+var bought_shuffle := false
+var time_caption: Label = null
+var _daily_reward: Dictionary = {}
+var _time_medal := ""
+var _mastery_bonus := 0
+
 
 func _ready() -> void:
 	theme = UI.theme()
 	tracker = ComboTracker.new()
-	level_id = GameState.pending_level_id
-	if level_id <= 0:
-		level_id = 1
-	level = LevelCatalog.get_level(level_id)
-	if level.is_empty():
-		level_id = 1
+	game_mode = GameState.pending_mode if GameState.pending_mode in ["normal", "daily", "time_trial"] else "normal"
+	daily_date = GameState.pending_daily_date
+	if game_mode == "daily":
+		level_id = 0
+		if daily_date.is_empty():
+			daily_date = DailyRewards.today_key()
+		level = {"id": 0, "layout": Balance.DAILY_PUZZLE_LAYOUT, "name": "Daily Puzzle"}
+		layout = LevelCatalog.get_layout(Balance.DAILY_PUZZLE_LAYOUT)
+	else:
+		level_id = GameState.pending_level_id
+		if level_id <= 0:
+			level_id = 1
 		level = LevelCatalog.get_level(level_id)
-	layout = LevelCatalog.layout_for_level(level_id)
+		if level.is_empty():
+			level_id = 1
+			level = LevelCatalog.get_level(level_id)
+		layout = LevelCatalog.layout_for_level(level_id)
 
 	UI.add_background(self, Economy.equipped_background_id())
 	var col := UI.screen_column(self, 980.0, 8.0)
@@ -156,6 +178,7 @@ func _build_hud_details(panel: PanelContainer) -> VBoxContainer:
 	var row := UI.hbox(10)
 	box.add_child(row)
 	var time_stat := _make_stat("TIME", "HudLabel", 96)
+	time_caption = time_stat["caption"]
 	time_label = time_stat["value"]
 	row.add_child(time_stat["root"])
 	row.add_child(UI.divider(true, 44))
@@ -227,7 +250,7 @@ func _make_stat(caption: String, variation: String, width: int) -> Dictionary:
 	var value := UI.label("0", variation, HORIZONTAL_ALIGNMENT_CENTER)
 	value.custom_minimum_size = Vector2(width, 0)
 	box.add_child(value)
-	return {"root": box, "value": value}
+	return {"root": box, "caption": cap, "value": value}
 
 
 func _build_rack(parent: Control) -> void:
@@ -448,33 +471,41 @@ func _build_actions(col: VBoxContainer) -> void:
 
 	undo_button = UI.button("Undo", "res://assets/ui/icon_undo.svg", "SecondaryButton", 84)
 	undo_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	undo_button.pressed.connect(_on_undo)
+	_bind_helper_purchase(undo_button, "undo")
 	row.add_child(undo_button)
 
 	hint_button = UI.button("Hint", "res://assets/ui/icon_hint.svg", "SecondaryButton", 84)
 	hint_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint_button.pressed.connect(_on_hint)
+	_bind_helper_purchase(hint_button, "hint")
 	row.add_child(hint_button)
 
 	shuffle_button = UI.button("Shuffle", "res://assets/ui/icon_shuffle.svg", "SecondaryButton", 84)
 	shuffle_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shuffle_button.pressed.connect(_on_shuffle)
+	_bind_helper_purchase(shuffle_button, "shuffle")
 	row.add_child(shuffle_button)
 
 
 func _load_board() -> bool:
 	var resume: Dictionary = {}
-	if GameState.pending_resume is Dictionary:
+	if game_mode != "daily" and GameState.pending_resume is Dictionary:
 		resume = GameState.pending_resume.duplicate(true)
 	GameState.pending_resume = {}
-	if not resume.is_empty() and int(resume.get("level_id", 0)) != level_id:
+	if game_mode == "time_trial" and not resume.is_empty() and str(resume.get("mode", "time_trial")) != "time_trial":
+		resume = {}
+	if game_mode == "normal" and not resume.is_empty() and (str(resume.get("mode", "normal")) != "normal" or int(resume.get("level_id", 0)) != level_id):
+		resume = {}
+	if game_mode == "time_trial" and not resume.is_empty() and int(resume.get("level_id", 0)) != level_id:
 		resume = {}
 
 	if layout == null:
 		_show_fatal("This arrangement could not be loaded.")
 		return false
 
-	var generated := BoardGenerator.generate_for_level(layout, level_id)
+	var generated: Dictionary = {}
+	if game_mode == "daily":
+		generated = BoardGenerator.generate_for_daily(layout, daily_date)
+	else:
+		generated = BoardGenerator.generate_for_level(layout, level_id)
 	if generated.is_empty():
 		_show_fatal("This arrangement could not be generated.")
 		return false
@@ -485,23 +516,36 @@ func _load_board() -> bool:
 		return false
 
 	total_tiles = model.tiles.size()
+	time_par = Balance.time_trial_par_seconds(total_tiles)
+	time_left = time_par
+	if time_caption != null:
+		time_caption.text = "TIME LEFT" if game_mode == "time_trial" else "TIME"
 	_reset_helper_charges()
+	bought_undo = false
+	bought_hint = false
+	bought_shuffle = false
 
 	if resume.is_empty():
 		tracker.reset()
 		_reset_rack()
-		SaveManager.clear_resume()
+		if game_mode != "daily":
+			SaveManager.clear_resume()
 	else:
 		if resume.has("board") and resume["board"] is Dictionary:
 			if model.apply_dict(resume["board"]):
 				score = maxi(0, int(resume.get("score", 0)))
 				elapsed = maxf(0.0, float(resume.get("elapsed", 0.0)))
+				if game_mode == "time_trial":
+					time_left = clampf(float(resume.get("time_left", time_left)), 0.0, time_par)
 				helper_uses = maxi(0, int(resume.get("helper_uses", 0)))
 				session_coins = maxi(0, int(resume.get("session_coins", 0)))
 				session_spin_bonus = maxi(0, int(resume.get("session_spin_bonus", 0)))
 				undo_left = maxi(0, int(resume.get("undo_left", undo_left)))
 				hint_left = maxi(0, int(resume.get("hint_left", hint_left)))
 				shuffle_left = maxi(0, int(resume.get("shuffle_left", shuffle_left)))
+				bought_undo = bool(resume.get("bought_undo", false))
+				bought_hint = bool(resume.get("bought_hint", false))
+				bought_shuffle = bool(resume.get("bought_shuffle", false))
 				_load_history(resume.get("history", []))
 				_load_rack_state(resume)
 				if resume.get("tracker") is Dictionary:
@@ -563,13 +607,20 @@ func _process(delta: float) -> void:
 		return
 
 	elapsed += delta
+	if game_mode == "time_trial":
+		time_left = maxf(0.0, time_left - delta)
+		if time_left <= 0.0:
+			_on_time_trial_timeout()
+			return
 	_time_accum += delta
 	var now := Time.get_ticks_msec()
 	tracker.tick(now)
 	if _time_accum >= 0.2:
 		_time_accum = 0.0
 		if time_label != null:
-			time_label.text = UI.format_time(elapsed)
+			time_label.text = UI.format_time(time_left if game_mode == "time_trial" else elapsed)
+			if game_mode == "time_trial":
+				time_label.add_theme_color_override("font_color", UI.DANGER if time_left < 15.0 else UI.CREAM)
 		var fever_now := tracker.is_fever(now)
 		if fever_now != _fever_active:
 			_fever_active = fever_now
@@ -1029,19 +1080,40 @@ func _on_level_clear() -> void:
 	AudioManager.play_sfx("win")
 	AudioManager.haptic(70)
 
-	var first_clear := not SaveManager.is_level_cleared(level_id)
-	var bonus := Balance.COMPLETION_COIN_BONUS if first_clear else Balance.REPLAY_COMPLETION_BONUS
 	var stars := Balance.stars_for_helper_uses(helper_uses)
+	var first_clear := false
+	var bonus := 0
+	_earned_box_tier = ""
+	_time_medal = ""
+	_mastery_bonus = 0
+	_daily_reward = {}
 
-	Economy.contribute_jackpot(Balance.jackpot_contribution(bonus), false)
-	Economy.add_coins(bonus, "completion")
-	session_coins += bonus
-	SaveManager.unlock_achievement("first_clear")
-	if stars >= 3:
-		SaveManager.unlock_achievement("three_stars")
-	SaveManager.record_level_result(level_id, stars, score, first_clear)
-	var awarded := PrizeManager.award_level_box(level_id, first_clear)
-	_earned_box_tier = str(awarded.get("tier", "common"))
+	if game_mode == "daily":
+		_daily_reward = DailyRewards.complete_daily_puzzle(daily_date, score, elapsed, stars)
+		if bool(_daily_reward.get("first_clear", false)):
+			bonus = int(_daily_reward.get("coins", 0))
+			session_coins += bonus
+	else:
+		first_clear = not SaveManager.is_level_cleared(level_id)
+		bonus = Balance.COMPLETION_COIN_BONUS if first_clear else Balance.REPLAY_COMPLETION_BONUS
+		Economy.contribute_jackpot(Balance.jackpot_contribution(bonus), false)
+		Economy.add_coins(bonus, "completion")
+		session_coins += bonus
+		SaveManager.unlock_achievement("first_clear")
+		if stars >= 3:
+			SaveManager.unlock_achievement("three_stars")
+		var prev_three_stars := SaveManager.three_star_count()
+		SaveManager.record_level_result(level_id, stars, score, first_clear)
+		if stars >= 3:
+			_grant_mastery_rewards(prev_three_stars, SaveManager.three_star_count())
+		var awarded := PrizeManager.award_level_box(level_id, first_clear)
+		_earned_box_tier = str(awarded.get("tier", "common"))
+		if game_mode == "time_trial":
+			_time_medal = Balance.time_trial_medal(time_left, time_par)
+			var medal_coins := Balance.time_trial_medal_coins(_time_medal)
+			Economy.add_coins(medal_coins, "time_trial")
+			session_coins += medal_coins
+			SaveManager.record_time_trial(level_id, elapsed, _time_medal)
 	SaveManager.clear_resume()
 	_update_hud()
 	_update_casino_hud(Time.get_ticks_msec())
@@ -1050,6 +1122,43 @@ func _on_level_clear() -> void:
 	_run_bonus_spin()
 	await get_tree().create_timer(0.95).timeout
 	_show_results(stars, bonus, first_clear, _earned_box_tier)
+
+
+func _grant_mastery_rewards(prev_three_stars: int, new_three_stars: int) -> void:
+	var prev_level := MasteryDefs.level_for_three_stars(prev_three_stars)
+	var new_level := MasteryDefs.level_for_three_stars(new_three_stars)
+	var mastery := SaveManager.mastery_data()
+	var claimed_levels: Array = mastery.get("claimed_levels", [])
+	var claimed_prestiges: Array = mastery.get("claimed_prestiges", [])
+	var total := 0
+	for lvl in range(maxi(2, prev_level + 1), new_level + 1):
+		if claimed_levels.has(lvl):
+			continue
+		claimed_levels.append(lvl)
+		total += MasteryDefs.level_reward(lvl)
+	for idx in range(MasteryDefs.prestige_index_for_level(prev_level) + 1, MasteryDefs.prestige_index_for_level(new_level) + 1):
+		if claimed_prestiges.has(idx):
+			continue
+		claimed_prestiges.append(idx)
+		total += MasteryDefs.prestige_reward(idx)
+	if total <= 0:
+		return
+	mastery["claimed_levels"] = claimed_levels
+	mastery["claimed_prestiges"] = claimed_prestiges
+	SaveManager.data["mastery"] = mastery
+	SaveManager.save_game()
+	_mastery_bonus = total
+	Economy.add_coins(total, "mastery")
+	session_coins += total
+
+
+func _on_time_trial_timeout() -> void:
+	if completed or paused:
+		return
+	paused = true
+	_save_resume()
+	_show_fail_modal("Time's Up", "", "The clock ran out before this arrangement was cleared.")
+
 
 
 func _run_bonus_spin() -> void:
@@ -1095,7 +1204,13 @@ func _show_results(stars: int, bonus: int, first_clear: bool, box_tier: String =
 	_modal = UI.show_modal(self, 800)
 	var content: VBoxContainer = _modal["content"]
 
-	var title := "Journey Complete" if is_final else "Arrangement Complete"
+	var title := "Arrangement Complete"
+	if game_mode == "daily":
+		title = "Daily Puzzle Complete"
+	elif game_mode == "time_trial":
+		title = "Time Trial Complete"
+	elif is_final:
+		title = "Journey Complete"
 	UI.modal_title(content, title)
 
 	var star_row := UI.star_row(stars, 66, 3)
@@ -1106,11 +1221,14 @@ func _show_results(stars: int, bonus: int, first_clear: bool, box_tier: String =
 		star_tween.tween_interval(0.12)
 		star_tween.tween_property(star_row, "modulate:a", 1.0, 0.32)
 
-	var name_label := UI.label(str(level.get("name", "Level %d" % level_id)), "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	var name_label := UI.label(_display_title(), "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	content.add_child(name_label)
 
 	_add_result_row(content, "Score", UI.format_number(score))
 	_add_result_row(content, "Time", UI.format_time(elapsed))
+	if game_mode == "time_trial":
+		_add_result_row(content, "Par time", UI.format_time(time_par))
+		_add_result_row(content, "Medal", _time_medal.capitalize())
 	_add_result_row(content, "Helpers used", str(helper_uses))
 	_add_result_row(content, "Best combo", "x%.1f" % tracker.best_multiplier)
 	_add_result_row(content, "Longest chain", str(tracker.best_chain))
@@ -1118,50 +1236,82 @@ func _show_results(stars: int, bonus: int, first_clear: bool, box_tier: String =
 		_add_result_row(content, "Jackpots", str(tracker.jackpots))
 	if session_spin_bonus > 0:
 		_add_result_row(content, "Bonus spin", "+%s" % UI.format_number(session_spin_bonus))
+	if _mastery_bonus > 0:
+		_add_result_row(content, "Mastery reward", "+%s" % UI.format_number(_mastery_bonus))
 	_add_result_row(content, "J-coins earned", "+%s" % UI.format_number(session_coins))
 
-	var bonus_label := "First clear bonus  +%s" % UI.format_number(Balance.COMPLETION_COIN_BONUS) if first_clear else "Replay bonus  +%s" % UI.format_number(Balance.REPLAY_COMPLETION_BONUS)
-	var bonus_text := UI.label(bonus_label, "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	var bonus_label := ""
+	if game_mode == "daily":
+		bonus_label = "Daily puzzle reward  +%s" % UI.format_number(Balance.DAILY_PUZZLE_CLEAR_COINS) if bool(_daily_reward.get("first_clear", false)) else "Already claimed today"
+	elif first_clear:
+		bonus_label = "First clear bonus  +%s" % UI.format_number(Balance.COMPLETION_COIN_BONUS)
+	else:
+		bonus_label = "Replay bonus  +%s" % UI.format_number(Balance.REPLAY_COMPLETION_BONUS)
+	if game_mode == "time_trial":
+		bonus_label += "  ·  %s medal  +%s" % [_time_medal.capitalize(), UI.format_number(Balance.time_trial_medal_coins(_time_medal))]
+	var bonus_text := UI.label(bonus_label, "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER, true)
 	content.add_child(bonus_text)
 
-	if not box_tier.is_empty():
+	if not box_tier.is_empty() or (game_mode == "daily" and bool(_daily_reward.get("box", false))):
 		var box_row := UI.panel("PillPanel")
 		var box_inner := UI.hbox(12, BoxContainer.ALIGNMENT_CENTER)
 		box_row.add_child(box_inner)
 		box_inner.add_child(UI.icon("res://assets/ui/icon_key.svg", 42))
-		box_inner.add_child(UI.label("Prize box earned · %s" % PrizeRarity.box_label(box_tier), "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER))
+		var box_text := "Prize box earned" if box_tier.is_empty() else "Prize box earned · %s" % PrizeRarity.box_label(box_tier)
+		box_inner.add_child(UI.label(box_text, "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER))
 		content.add_child(box_row)
 
 	var row := UI.modal_buttons(content)
-	if not is_final:
-		UI.modal_button(row, "Next", true, func() -> void:
+	if game_mode == "daily":
+		UI.modal_button(row, "Main Menu", true, func() -> void:
 			UI.close_modal(_modal)
 			_modal = {}
-			GameState.start_level(level_id + 1, {})
+			GameState.return_to_menu()
 		)
 	else:
-		UI.modal_button(row, "Journey", true, func() -> void:
+		if not is_final:
+			UI.modal_button(row, "Next", true, func() -> void:
+				UI.close_modal(_modal)
+				_modal = {}
+				if game_mode == "time_trial":
+					GameState.start_time_trial(level_id + 1)
+				else:
+					GameState.start_level(level_id + 1, {})
+			)
+		else:
+			UI.modal_button(row, "Journey", true, func() -> void:
+				UI.close_modal(_modal)
+				_modal = {}
+				GameState.return_to_map()
+			)
+		if not box_tier.is_empty():
+			UI.modal_button(row, "Open Prize Box", true, func() -> void:
+				UI.close_modal(_modal)
+				_modal = {}
+				SceneRouter.goto_prize_unboxing()
+			)
+		UI.modal_button(row, "Replay", false, func() -> void:
 			UI.close_modal(_modal)
 			_modal = {}
-			GameState.return_to_map()
+			if game_mode == "time_trial":
+				GameState.start_time_trial(level_id)
+			else:
+				GameState.start_level(level_id, {})
 		)
-	if not box_tier.is_empty():
-		UI.modal_button(row, "Open Prize Box", true, func() -> void:
-			UI.close_modal(_modal)
-			_modal = {}
-			SceneRouter.goto_prize_unboxing()
-		)
-	UI.modal_button(row, "Replay", false, func() -> void:
-		UI.close_modal(_modal)
-		_modal = {}
-		GameState.start_level(level_id, {})
-	)
-	if not is_final:
-		UI.modal_button(row, "Journey", false, func() -> void:
-			UI.close_modal(_modal)
-			_modal = {}
-			GameState.return_to_map()
-		)
+		if not is_final:
+			UI.modal_button(row, "Journey", false, func() -> void:
+				UI.close_modal(_modal)
+				_modal = {}
+				GameState.return_to_map()
+			)
+
+
+func _display_title() -> String:
+	if game_mode == "daily":
+		return "Daily Puzzle · %s" % daily_date
+	if game_mode == "time_trial":
+		return "Time Trial · %s" % str(level.get("name", "Level %d" % level_id))
+	return str(level.get("name", "Level %d" % level_id))
 
 
 func _add_result_row(content: VBoxContainer, label_text: String, value_text: String) -> void:
@@ -1220,10 +1370,9 @@ func _show_pause() -> void:
 	coin_row.add_child(UI.label(UI.format_number(Economy.coins()), "GoldLabel", HORIZONTAL_ALIGNMENT_LEFT))
 	content.add_child(coin_row)
 
-	var body := UI.modal_body(content, "Your progress is saved automatically.\n\nLevel %d · %s\nTime %s · Score %s" % [
-		level_id,
-		str(level.get("name", "")),
-		UI.format_time(elapsed),
+	var body := UI.modal_body(content, "Your progress is saved automatically.\n\n%s\nTime %s · Score %s" % [
+		_display_title(),
+		UI.format_time(time_left if game_mode == "time_trial" else elapsed),
 		UI.format_number(score),
 	])
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1237,14 +1386,15 @@ func _show_pause() -> void:
 	UI.modal_button(row, "Restart", false, func() -> void:
 		UI.close_modal(_modal)
 		_modal = {}
-		completed = true
-		SaveManager.clear_resume()
-		GameState.start_level(level_id, {})
+		_restart_current_mode()
 	)
-	UI.modal_button(row, "Journey", false, func() -> void:
+	UI.modal_button(row, "Journey" if game_mode != "daily" else "Main Menu", false, func() -> void:
 		UI.close_modal(_modal)
 		_modal = {}
-		GameState.return_to_map()
+		if game_mode == "daily":
+			GameState.return_to_menu()
+		else:
+			GameState.return_to_map()
 	)
 
 
@@ -1264,7 +1414,10 @@ func _show_fatal(message: String) -> void:
 
 func _on_back() -> void:
 	if completed:
-		GameState.return_to_map()
+		if game_mode == "daily":
+			GameState.return_to_menu()
+		else:
+			GameState.return_to_map()
 	else:
 		_show_pause()
 
@@ -1354,10 +1507,16 @@ func _heat_color(value: float) -> Color:
 
 
 func _save_resume() -> void:
-	if completed or model == null:
+	if completed or model == null or game_mode == "daily":
 		return
 	SaveManager.set_resume({
+		"mode": game_mode,
+		"daily_date": daily_date,
 		"level_id": level_id,
+		"time_left": time_left,
+		"bought_undo": bought_undo,
+		"bought_hint": bought_hint,
+		"bought_shuffle": bought_shuffle,
 		"board": model.to_dict(),
 		"score": score,
 		"elapsed": elapsed,
@@ -1402,7 +1561,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		if model != null and not completed:
+		if game_mode != "daily" and model != null and not completed:
 			_save_resume()
 
 
@@ -1431,18 +1590,86 @@ func _helper_upgrade_bonus(kind: String) -> int:
 
 
 func _refresh_helper_buttons() -> void:
-	if undo_button != null:
-		undo_button.text = "Undo (%d)" % undo_left
-		undo_button.disabled = undo_left <= 0 or history.is_empty()
-		undo_button.tooltip_text = "%d left this level" % undo_left
-	if hint_button != null:
-		hint_button.text = "Hint (%d)" % hint_left
-		hint_button.disabled = hint_left <= 0
-		hint_button.tooltip_text = "%d left this level" % hint_left
-	if shuffle_button != null:
-		shuffle_button.text = "Shuffle (%d)" % shuffle_left
-		shuffle_button.disabled = shuffle_left <= 0
-		shuffle_button.tooltip_text = "%d left this level" % shuffle_left
+	_configure_helper_button(undo_button, "Undo", undo_left, "undo", history.is_empty())
+	_configure_helper_button(hint_button, "Hint", hint_left, "hint", false)
+	_configure_helper_button(shuffle_button, "Shuffle", shuffle_left, "shuffle", false)
+
+
+func _configure_helper_button(button: Button, label_text: String, left: int, kind: String, blocked: bool) -> void:
+	if button == null:
+		return
+	var bought := _helper_bought(kind)
+	var cost := Balance.helper_purchase_cost(kind)
+	if left > 0:
+		button.text = "%s (%d)" % [label_text, left]
+		button.disabled = blocked or completed or paused
+		button.tooltip_text = "%d left this level" % left
+	elif not bought and Economy.can_afford(cost):
+		button.text = "Buy %s" % label_text
+		button.disabled = completed or paused
+		button.tooltip_text = "Buy 1 extra %s for %s J-coins (once per attempt)" % [label_text.to_lower(), UI.format_number(cost)]
+	else:
+		button.text = "%s (0)" % label_text
+		button.disabled = true
+		button.tooltip_text = "Extra %s already bought this attempt" % label_text.to_lower() if bought else "Not enough J-coins (%s)" % UI.format_number(cost)
+
+
+func _helper_bought(kind: String) -> bool:
+	match kind:
+		"undo": return bought_undo
+		"hint": return bought_hint
+		"shuffle": return bought_shuffle
+		_:
+			return false
+
+
+func _set_helper_bought(kind: String) -> void:
+	match kind:
+		"undo": bought_undo = true
+		"hint": bought_hint = true
+		"shuffle": bought_shuffle = true
+
+
+func _on_buy_helper(kind: String) -> void:
+	if completed or paused or model == null or _helper_bought(kind):
+		return
+	var cost := Balance.helper_purchase_cost(kind)
+	if cost <= 0:
+		return
+	if not Economy.spend(cost):
+		UI.toast(self, "Need %s J-coins for an extra %s." % [UI.format_number(cost), kind])
+		return
+	_set_helper_bought(kind)
+	match kind:
+		"undo":
+			undo_left += 1
+		"hint":
+			hint_left += 1
+		"shuffle":
+			shuffle_left += 1
+	# Buying grants a charge; using it increments helper_uses (and affects stars).
+	SaveManager.add_stat("helpers_bought")
+	AudioManager.play_sfx("select")
+	UI.toast(self, "Extra %s ready!" % kind)
+	_save_resume()
+	_update_hud()
+
+
+func _bind_helper_purchase(button: Button, kind: String) -> void:
+	var action := func() -> void:
+		var left := 0
+		match kind:
+			"undo": left = undo_left
+			"hint": left = hint_left
+			"shuffle": left = shuffle_left
+		if left <= 0 and not _helper_bought(kind):
+			_on_buy_helper(kind)
+			return
+		match kind:
+			"undo": _on_undo()
+			"hint": _on_hint()
+			"shuffle": _on_shuffle()
+	button.pressed.connect(action)
 
 
 func _sync_score_chip_size() -> void:
@@ -1466,45 +1693,70 @@ func _ensure_playable_state(context: String = "") -> void:
 	if shuffle_left > 0:
 		UI.toast(self, "%s Shuffle available (%d left)." % [context, shuffle_left])
 		return
-	_show_no_moves_modal(context)
+	_show_fail_modal("No Moves Left", context)
 
 
-func _show_no_moves_modal(context: String = "") -> void:
+func _show_fail_modal(title: String, context: String = "", message: String = "There are no matching free pairs left on this board.") -> void:
 	if completed or _modal_active():
 		return
 	paused = true
 	_save_resume()
-	_modal = UI.show_modal(self, 760)
+	_modal = UI.show_modal(self, 780)
 	var content: VBoxContainer = _modal["content"]
-	UI.modal_title(content, "No Moves Left")
-	var body_text := "There are no matching free pairs left on this board."
+	UI.modal_title(content, title)
+	var body_text := message
 	if not context.is_empty():
 		body_text = context + "\n\n" + body_text
-	body_text += "\n\nNo shuffles remaining this level."
+	if title == "No Moves Left":
+		body_text += "\n\nNo shuffles remaining this level."
 	body_text += "\nUndo: %d   Hint: %d   Shuffle: %d" % [undo_left, hint_left, shuffle_left]
-	body_text += "\n\nYou can retry this level or pick another level."
+	body_text += "\n\nRetry a fresh board for %s J-coins, or pick another arrangement." % UI.format_number(Balance.RETRY_BOARD_COST)
 	UI.modal_body(content, body_text)
 	var row := UI.modal_buttons(content)
-	UI.modal_button(row, "Retry Level", true, func() -> void:
+	if Economy.can_afford(Balance.RETRY_BOARD_COST):
+		UI.modal_button(row, "Retry (%s)" % UI.format_number(Balance.RETRY_BOARD_COST), true, func() -> void:
+			if not Economy.spend(Balance.RETRY_BOARD_COST):
+				UI.toast(self, "Not enough J-coins.")
+				return
+			SaveManager.add_stat("retries_bought")
+			UI.close_modal(_modal)
+			_modal = {}
+			_restart_current_mode()
+		)
+	UI.modal_button(row, "Journey" if game_mode == "normal" else "Main Menu", false, func() -> void:
 		UI.close_modal(_modal)
 		_modal = {}
 		completed = true
 		SaveManager.clear_resume()
-		GameState.start_level(level_id, {})
+		if game_mode == "daily":
+			GameState.return_to_menu()
+		else:
+			GameState.return_to_map()
 	)
-	UI.modal_button(row, "Level Select", false, func() -> void:
-		UI.close_modal(_modal)
-		_modal = {}
-		completed = true
-		GameState.return_to_map()
-	)
-	if undo_left > 0 and not history.is_empty():
+	if title == "No Moves Left" and undo_left > 0 and not history.is_empty():
 		UI.modal_button(row, "Use Undo (%d)" % undo_left, false, func() -> void:
 			UI.close_modal(_modal)
 			_modal = {}
 			paused = false
 			_on_undo()
 		)
+	if title == "No Moves Left" and shuffle_left <= 0 and not bought_shuffle and Economy.can_afford(Balance.EXTRA_SHUFFLE_COST):
+		UI.modal_button(row, "Buy Shuffle (%s)" % UI.format_number(Balance.EXTRA_SHUFFLE_COST), false, func() -> void:
+			UI.close_modal(_modal)
+			_modal = {}
+			paused = false
+			_on_buy_helper("shuffle")
+			_on_shuffle()
+		)
+
+
+func _restart_current_mode() -> void:
+	completed = true
+	SaveManager.clear_resume()
+	match game_mode:
+		"daily": GameState.start_daily(daily_date)
+		"time_trial": GameState.start_time_trial(level_id)
+		_: GameState.start_level(level_id, {})
 
 
 func _reset_rack() -> void:

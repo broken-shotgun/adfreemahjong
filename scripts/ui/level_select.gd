@@ -3,20 +3,30 @@ extends Control
 var coin_label: Label
 var grid: GridContainer
 var _scroll: ScrollContainer
+var _time_trial_mode := false
+var _mode_button: Button
 
 
 func _ready() -> void:
 	theme = UI.theme()
 	UI.add_background(self, Economy.equipped_background_id())
 
+	_time_trial_mode = GameState.select_time_trial
+	GameState.select_time_trial = false
 	var col := UI.screen_column(self, 1080.0, 36.0)
-	var top := UI.top_bar("Journey", func() -> void: GameState.return_to_menu())
+	var top := UI.top_bar("Time Trial" if _time_trial_mode else "Journey", func() -> void: GameState.return_to_menu())
 	coin_label = top["coin_label"]
 	col.add_child(top["root"])
-	col.add_child(_wrapping_label("Take your time. Every arrangement is solvable.", "MutedLabel"))
+	var mode_row := UI.hbox(12, BoxContainer.ALIGNMENT_CENTER)
+	col.add_child(mode_row)
+	_mode_button = UI.button("Mode: Time Trial", "", "CompactGhostButton", 68)
+	_mode_button.pressed.connect(_toggle_mode)
+	mode_row.add_child(_mode_button)
+	mode_row.add_child(_wrapping_label("Beat the clock for medals and bonus J-coins." if _time_trial_mode else "Take your time. Every arrangement is solvable.", "MutedLabel"))
 
 	_build_progress(col)
-	_build_resume(col)
+	if not _time_trial_mode:
+		_build_resume(col)
 
 	var scroll := ScrollContainer.new()
 	UI.configure_scroll(scroll)
@@ -128,7 +138,10 @@ func _make_card(level: Dictionary) -> PanelContainer:
 			elif state.press_pos != Vector2.INF:
 				if mb.global_position.distance_to(state.press_pos) < 24.0:
 					AudioManager.play_ui_click()
-					GameState.start_level(level_id, {})
+					if _time_trial_mode:
+						GameState.start_time_trial(level_id)
+					else:
+						GameState.start_level(level_id, {})
 				state.press_pos = Vector2.INF
 	)
 
@@ -172,7 +185,15 @@ func _make_card(level: Dictionary) -> PanelContainer:
 	var tile_count := 0 if layout == null else layout.slots.size()
 	info.add_child(UI.label("%d tiles" % tile_count, "MutedLabel"))
 
-	if cleared:
+	if _time_trial_mode:
+		var par := Balance.time_trial_par_seconds(tile_count)
+		var trial := SaveManager.time_trial_record(level_id)
+		info.add_child(UI.label("Par %s" % UI.format_time(par), "GoldLabel"))
+		if trial.has("time"):
+			info.add_child(UI.label("%s · Best %s" % [str(trial.get("medal", "")).capitalize(), UI.format_time(float(trial["time"]))], "TinyLabel"))
+		else:
+			info.add_child(UI.label("No medal yet", "TinyLabel"))
+	elif cleared:
 		info.add_child(UI.star_row(stars, 30))
 		info.add_child(UI.label("Best %s" % UI.format_number(int(record.get("best_score", 0))), "TinyLabel"))
 	else:
@@ -238,6 +259,17 @@ func _cleared_count() -> int:
 		if SaveManager.is_level_cleared(int(level["id"])):
 			count += 1
 	return count
+
+
+func _toggle_mode() -> void:
+	_time_trial_mode = not _time_trial_mode
+	_update_mode_button()
+	_build_cards()
+
+
+func _update_mode_button() -> void:
+	if _mode_button != null:
+		_mode_button.text = "Mode: Time Trial" if _time_trial_mode else "Mode: Journey"
 
 
 func _on_coins_changed(total: int) -> void:

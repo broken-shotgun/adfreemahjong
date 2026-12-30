@@ -1,6 +1,131 @@
 extends Control
 
 var coin_label: Label
+var _daily_label: Label
+var _daily_button: Button
+var _mastery_label: Label
+var _mastery_bar: ProgressBar
+
+
+func _build_daily_card(center: VBoxContainer) -> void:
+	var panel := UI.panel("CardPanel")
+	panel.custom_minimum_size = Vector2(560, 0)
+	center.add_child(panel)
+	var row := UI.hbox(16, BoxContainer.ALIGNMENT_CENTER)
+	panel.add_child(row)
+	row.add_child(UI.icon("res://assets/ui/icon_coin.svg", 44))
+	var info := UI.vbox(2)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	_daily_label = UI.label("", "BodyLabel", HORIZONTAL_ALIGNMENT_LEFT, true)
+	info.add_child(_daily_label)
+	info.add_child(UI.label("Come back every day for uncapped streak rewards.", "TinyLabel", HORIZONTAL_ALIGNMENT_LEFT, true))
+	_daily_button = UI.button("Claim", "", "CompactPrimaryButton", 74)
+	_daily_button.custom_minimum_size = Vector2(180, 74)
+	_daily_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_daily_button.pressed.connect(_on_claim_daily)
+	row.add_child(_daily_button)
+	_refresh_daily_card()
+
+
+func _refresh_daily_card() -> void:
+	if _daily_label == null or _daily_button == null:
+		return
+	var info := DailyRewards.preview()
+	var streak := DailyRewards.current_streak()
+	if bool(info.get("can_claim", false)):
+		_daily_label.text = "DAY %d STREAK · +%s J-COINS" % [int(info["streak"]), UI.format_number(int(info["total"]))]
+		if int(info.get("milestone", 0)) > 0:
+			_daily_label.text += " (milestone!)"
+		_daily_button.text = "Claim"
+		_daily_button.disabled = false
+	else:
+		_daily_label.text = "DAY %d STREAK · Claimed today" % maxi(1, streak)
+		_daily_button.text = "Done"
+		_daily_button.disabled = true
+
+
+func _on_claim_daily() -> void:
+	var reward := DailyRewards.claim()
+	if reward.is_empty():
+		_refresh_daily_card()
+		return
+	_refresh_daily_card()
+	AudioManager.play_coin_burst(6)
+	var modal := UI.show_modal(self, 680)
+	var content: VBoxContainer = modal["content"]
+	UI.modal_title(content, "Day %d Reward" % int(reward["streak"]))
+	var row := UI.hbox(18, BoxContainer.ALIGNMENT_CENTER)
+	content.add_child(row)
+	row.add_child(UI.icon("res://assets/ui/icon_coin.svg", 64))
+	row.add_child(UI.label("+%s" % UI.format_number(int(reward["total"])), "KeyCountLabel"))
+	var detail := "Base +%s" % UI.format_number(int(reward["base"]))
+	if int(reward.get("milestone", 0)) > 0:
+		detail += "  ·  Milestone +%s" % UI.format_number(int(reward["milestone"]))
+	detail += "\nNext milestone in %d day(s)." % int(reward.get("days_to_milestone", 7))
+	UI.modal_body(content, detail)
+	var buttons := UI.modal_buttons(content)
+	UI.modal_button(buttons, "Collect", true, func() -> void: UI.close_modal(modal))
+
+
+func _build_mastery_panel(center: VBoxContainer) -> void:
+	var panel := UI.panel("CardPanel")
+	panel.custom_minimum_size = Vector2(560, 0)
+	center.add_child(panel)
+	var row := UI.hbox(14)
+	panel.add_child(row)
+	var info := UI.vbox(4)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	var count := SaveManager.three_star_count()
+	var prog := MasteryDefs.progress_to_next(count)
+	var level := int(prog["level"])
+	_mastery_label = UI.label("MASTERY LV. %d · %s" % [level, MasteryDefs.prestige_name_for_level(level)], "GoldLabel")
+	info.add_child(_mastery_label)
+	_mastery_bar = UI.progress_bar(float(prog["into"]), float(prog["needed"]), 12)
+	info.add_child(_mastery_bar)
+	info.add_child(UI.label("%d 3-star clears · %d/%d to next level" % [count, int(prog["into"]), int(prog["needed"])], "TinyLabel"))
+	var info_btn := UI.button("Tiers", "", "CompactGhostButton", 70)
+	info_btn.custom_minimum_size = Vector2(130, 70)
+	info_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info_btn.pressed.connect(_show_mastery_modal)
+	row.add_child(info_btn)
+	_refresh_mastery_panel()
+
+
+func _refresh_mastery_panel() -> void:
+	if _mastery_label == null or _mastery_bar == null:
+		return
+	var prog := MasteryDefs.progress_to_next(SaveManager.three_star_count())
+	var level := int(prog["level"])
+	_mastery_label.text = "MASTERY LV. %d · %s" % [level, MasteryDefs.prestige_name_for_level(level)]
+	_mastery_bar.max_value = float(prog["needed"])
+	_mastery_bar.value = float(prog["into"])
+
+
+func _show_mastery_modal() -> void:
+	var modal := UI.show_modal(self, 760)
+	var content: VBoxContainer = modal["content"]
+	UI.modal_title(content, "Mastery & Prestige")
+	var count := SaveManager.three_star_count()
+	var prog := MasteryDefs.progress_to_next(count)
+	UI.modal_body(content, "Earn 3 stars without helpers to raise your Mastery level.\n\n3-star clears: %d\nMastery level: %d · %s\nProgress to next: %d/%d" % [
+		count,
+		int(prog["level"]),
+		MasteryDefs.prestige_name_for_level(int(prog["level"])),
+		int(prog["into"]),
+		int(prog["needed"]),
+	])
+	var tiers := UI.vbox(6)
+	content.add_child(tiers)
+	var current_idx := MasteryDefs.prestige_index_for_level(int(prog["level"]))
+	for idx in range(MasteryDefs.PRESTIGE_NAMES.size()):
+		var line := "Lv. %d  %s" % [idx * Balance.MASTERY_PRESTIGE_LEVELS + 1, MasteryDefs.PRESTIGE_NAMES[idx]]
+		if idx == current_idx:
+			line += "  · CURRENT"
+		tiers.add_child(UI.label(line, "GoldLabel" if idx == current_idx else "MutedLabel"))
+	var buttons := UI.modal_buttons(content)
+	UI.modal_button(buttons, "Close", true, func() -> void: UI.close_modal(modal))
 
 
 func _ready() -> void:
@@ -14,12 +139,16 @@ func _ready() -> void:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(center)
 	_build_hero(center)
+	_build_daily_card(center)
+	_build_mastery_panel(center)
 	_build_actions(center)
 
 	var footer := UI.label("NO ADS · NO PURCHASES · NO REAL-MONEY GAMBLING", "TinyLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	col.add_child(footer)
 
 	Economy.coins_changed.connect(_on_coins_changed)
+	DailyRewards.changed.connect(_refresh_daily_card)
+	DailyRewards.changed.connect(_refresh_mastery_panel)
 	_on_coins_changed(Economy.coins())
 	AudioManager.play_music()
 
@@ -87,6 +216,17 @@ func _build_actions(center: VBoxContainer) -> void:
 		play.pressed.connect(func() -> void: SceneRouter.goto_level_select())
 		actions.add_child(play)
 
+	var daily_puzzle := UI.button("Daily Puzzle", "res://assets/ui/icon_play.svg", "PrimaryButton", 88)
+	daily_puzzle.pressed.connect(func() -> void: GameState.start_daily())
+	actions.add_child(daily_puzzle)
+
+	var time_trial := UI.button("Time Trial", "res://assets/ui/icon_spin.svg", "SecondaryButton", 84)
+	time_trial.pressed.connect(func() -> void:
+		GameState.select_time_trial = true
+		SceneRouter.goto_level_select()
+	)
+	actions.add_child(time_trial)
+
 	var boxes := UI.button("Prize Boxes", "res://assets/ui/icon_store.svg", "PrimaryButton", 88)
 	boxes.pressed.connect(func() -> void: SceneRouter.goto_prize_unboxing())
 	actions.add_child(boxes)
@@ -109,7 +249,7 @@ func _continue_game() -> void:
 	if resume.is_empty():
 		SceneRouter.goto_level_select()
 		return
-	GameState.start_level(int(resume.get("level_id", 1)), resume)
+	GameState.resume_saved(resume)
 
 
 func _resume() -> Dictionary:

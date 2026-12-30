@@ -43,6 +43,87 @@ const RACK_SPECIAL_GRACE_MATCHES := 1 # protects rack from one off-type reset
 const RACK_SPECIAL_WILD_MATCHES := 2 # adds flat bonus per rack match
 const RACK_COMBO_GRACE_CHAIN := 3 # combo chain that grants rack protection
 
+# Daily streak rewards (uncapped; local calendar day).
+const DAILY_BASE_REWARD := 150
+const DAILY_STREAK_STEP := 25
+const DAILY_MILESTONE_EVERY := 7
+const DAILY_MILESTONE_BASE := 500
+const DAILY_MILESTONE_STEP := 50
+
+# Coin sinks (attempt-scoped).
+const RETRY_BOARD_COST := 10000
+const EXTRA_UNDO_COST := 5000
+const EXTRA_HINT_COST := 5000
+const EXTRA_SHUFFLE_COST := 5000
+const ATTEMPT_PURCHASE_LIMIT := 1
+
+# Daily mini puzzle (<= 5 minutes).
+const DAILY_PUZZLE_LAYOUT := "daily_mini"
+const DAILY_PUZZLE_CLEAR_COINS := 750
+const DAILY_PUZZLE_FIRST_BOX := true
+
+# Mastery (derived from 3-star clears).
+const MASTERY_THREESTARS_PER_LEVEL := 2
+const MASTERY_PRESTIGE_LEVELS := 10
+const MASTERY_LEVEL_REWARD := 400
+const MASTERY_PRESTIGE_REWARD := 2500
+
+# Time trials.
+const TIME_TRIAL_SECONDS_PER_TILE := 3.5
+const TIME_TRIAL_MIN_PAR := 45.0
+const TIME_TRIAL_GOLD_RATIO := 0.65
+const TIME_TRIAL_SILVER_RATIO := 0.35
+const TIME_TRIAL_BRONZE_RATIO := 0.0
+const TIME_TRIAL_GOLD_COINS := 2000
+const TIME_TRIAL_SILVER_COINS := 1000
+const TIME_TRIAL_BRONZE_COINS := 400
+
+
+static func daily_reward_for_streak(streak: int) -> Dictionary:
+	var day := maxi(1, streak)
+	var base := DAILY_BASE_REWARD + (day - 1) * DAILY_STREAK_STEP
+	var milestone_index := day / DAILY_MILESTONE_EVERY
+	var milestone := 0
+	if day % DAILY_MILESTONE_EVERY == 0 and milestone_index > 0:
+		milestone = DAILY_MILESTONE_BASE + (milestone_index - 1) * DAILY_MILESTONE_STEP
+	return {
+		"streak": day,
+		"base": base,
+		"milestone": milestone,
+		"total": base + milestone,
+	}
+
+
+static func helper_purchase_cost(kind: String) -> int:
+	match kind:
+		"undo": return EXTRA_UNDO_COST
+		"hint": return EXTRA_HINT_COST
+		"shuffle": return EXTRA_SHUFFLE_COST
+		_:
+			return 0
+
+
+static func time_trial_par_seconds(tile_count: int) -> float:
+	return maxf(TIME_TRIAL_MIN_PAR, float(maxi(2, tile_count)) * TIME_TRIAL_SECONDS_PER_TILE)
+
+
+static func time_trial_medal(seconds_left: float, par_seconds: float) -> String:
+	var par := maxf(1.0, par_seconds)
+	var ratio := clampf(seconds_left / par, 0.0, 1.0)
+	if ratio >= TIME_TRIAL_GOLD_RATIO:
+		return "gold"
+	if ratio >= TIME_TRIAL_SILVER_RATIO:
+		return "silver"
+	return "bronze"
+
+
+static func time_trial_medal_coins(medal: String) -> int:
+	match medal:
+		"gold": return TIME_TRIAL_GOLD_COINS
+		"silver": return TIME_TRIAL_SILVER_COINS
+		_:
+			return TIME_TRIAL_BRONZE_COINS
+
 
 static func combo_multiplier(combo: int) -> float:
 	var n := maxi(1, combo)
