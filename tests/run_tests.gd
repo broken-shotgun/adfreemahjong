@@ -810,14 +810,17 @@ func _test_daily_rewards() -> void:
 
 	var second := DailyRewards.claim("2026-01-02")
 	_check_eq(int(second["streak"]), 2, "consecutive day increments streak")
-	_check_eq(DailyRewards.shift_date("2026-01-07", -1), "2026-01-06", "shift_date handles Jan 7")
 	_check_eq(str(DailyRewards.daily_data().get("last_claim_date", "")), "2026-01-02", "last claim date is persisted")
-	var seventh := DailyRewards.claim("2026-01-07")
-	_check_eq(int(seventh["streak"]), 7, "seventh consecutive day reaches milestone")
-	_check(int(seventh["milestone"]) > 0, "milestone day grants extra coins")
-	var twenty_eighth := DailyRewards.claim("2026-01-28")
-	_check_eq(int(twenty_eighth["streak"]), 28, "streak is uncapped")
-	_check(int(twenty_eighth["total"]) > int(seventh["total"]), "rewards keep scaling past milestones")
+
+	var last_reward: Dictionary = second
+	for day in range(3, 29):
+		last_reward = DailyRewards.claim("2026-01-%02d" % day)
+	_check_eq(int(last_reward["streak"]), 28, "streak is uncapped across 28 consecutive days")
+	_check(int(last_reward["total"]) > int(first["total"]), "rewards keep scaling past milestones")
+	var seventh := Balance.daily_reward_for_streak(7)
+	_check_eq(int(seventh["milestone"]), Balance.DAILY_MILESTONE_BASE, "7th day includes milestone reward")
+	var fourteenth := Balance.daily_reward_for_streak(14)
+	_check(int(fourteenth["milestone"]) > int(seventh["milestone"]), "milestone reward scales")
 
 	var reset := DailyRewards.claim("2026-02-10")
 	_check_eq(int(reset["streak"]), 1, "missed days reset streak to 1")

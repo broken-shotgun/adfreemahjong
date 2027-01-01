@@ -21,11 +21,20 @@ static func shift_date(date_key: String, days: int) -> String:
 	var parts := date_key.split("-")
 	if parts.size() != 3:
 		return ""
-	var dt := Time.get_datetime_dict_from_datetime_string("%s 12:00:00" % date_key, true)
-	if dt.is_empty():
+	var y := int(parts[0])
+	var m := int(parts[1])
+	var d := int(parts[2])
+	if y <= 0 or m <= 0 or d <= 0:
 		return ""
-	var unix := Time.get_unix_time_from_datetime_dict(dt) + days * 86400
-	return date_key_from_dict(Time.get_date_dict_from_unix_time(unix))
+	var unix := Time.get_unix_time_from_datetime_dict({
+		"year": y,
+		"month": m,
+		"day": d,
+		"hour": 12,
+		"minute": 0,
+		"second": 0,
+	})
+	return date_key_from_dict(Time.get_date_dict_from_unix_time(unix + days * 86400))
 
 
 func daily_data() -> Dictionary:
