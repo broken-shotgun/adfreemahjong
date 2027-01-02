@@ -4,7 +4,6 @@ var coin_label: Label
 var grid: GridContainer
 var _scroll: ScrollContainer
 var _time_trial_mode := false
-var _mode_button: Button
 
 
 func _ready() -> void:
@@ -17,12 +16,7 @@ func _ready() -> void:
 	var top := UI.top_bar("Time Trial" if _time_trial_mode else "Journey", func() -> void: GameState.return_to_menu())
 	coin_label = top["coin_label"]
 	col.add_child(top["root"])
-	var mode_row := UI.hbox(12, BoxContainer.ALIGNMENT_CENTER)
-	col.add_child(mode_row)
-	_mode_button = UI.button("Mode: Time Trial", "", "CompactGhostButton", 68)
-	_mode_button.pressed.connect(_toggle_mode)
-	mode_row.add_child(_mode_button)
-	mode_row.add_child(_wrapping_label("Beat the clock for medals and bonus J-coins." if _time_trial_mode else "Take your time. Every arrangement is solvable.", "MutedLabel"))
+	col.add_child(_wrapping_label("Beat the clock for medals and bonus J-coins." if _time_trial_mode else "Take your time. Every arrangement is solvable.", "MutedLabel"))
 
 	_build_progress(col)
 	if not _time_trial_mode:
@@ -259,17 +253,6 @@ func _cleared_count() -> int:
 		if SaveManager.is_level_cleared(int(level["id"])):
 			count += 1
 	return count
-
-
-func _toggle_mode() -> void:
-	_time_trial_mode = not _time_trial_mode
-	_update_mode_button()
-	_build_cards()
-
-
-func _update_mode_button() -> void:
-	if _mode_button != null:
-		_mode_button.text = "Mode: Time Trial" if _time_trial_mode else "Mode: Journey"
 
 
 func _on_coins_changed(total: int) -> void:

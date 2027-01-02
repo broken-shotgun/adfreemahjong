@@ -632,22 +632,23 @@ static func modal_body(content: VBoxContainer, text: String) -> Label:
 	return body
 
 
-static func modal_buttons(content: VBoxContainer) -> HBoxContainer:
+static func modal_buttons(content: VBoxContainer) -> VBoxContainer:
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 8)
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(spacer)
-	var row := hbox(14, BoxContainer.ALIGNMENT_CENTER)
+	var row := vbox(10, BoxContainer.ALIGNMENT_CENTER)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_child(row)
 	return row
 
 
-static func modal_button(row: HBoxContainer, text: String, primary: bool, on_press: Callable) -> Button:
-	var b := button(text, "", "PrimaryButton" if primary else "GhostButton", 84)
+static func modal_button(row: Container, text: String, primary: bool, on_press: Callable) -> Button:
+	var b := button(text, "", "PrimaryButton" if primary else "GhostButton", 76)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size.x = 110.0
-	b.autowrap_mode = TextServer.AUTOWRAP_OFF
-	b.clip_text = false
+	b.custom_minimum_size.x = 0.0
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if on_press.is_valid():
 		b.pressed.connect(on_press)
 	row.add_child(b)

@@ -1279,10 +1279,10 @@ func _show_results(stars: int, bonus: int, first_clear: bool, box_tier: String =
 					GameState.start_level(level_id + 1, {})
 			)
 		else:
-			UI.modal_button(row, "Journey", true, func() -> void:
+			UI.modal_button(row, "Main Menu", true, func() -> void:
 				UI.close_modal(_modal)
 				_modal = {}
-				GameState.return_to_map()
+				GameState.return_to_menu()
 			)
 		if not box_tier.is_empty():
 			UI.modal_button(row, "Open Prize Box", true, func() -> void:
@@ -1299,10 +1299,10 @@ func _show_results(stars: int, bonus: int, first_clear: bool, box_tier: String =
 				GameState.start_level(level_id, {})
 		)
 		if not is_final:
-			UI.modal_button(row, "Journey", false, func() -> void:
+			UI.modal_button(row, "Main Menu", false, func() -> void:
 				UI.close_modal(_modal)
 				_modal = {}
-				GameState.return_to_map()
+				GameState.return_to_menu()
 			)
 
 
@@ -1388,13 +1388,10 @@ func _show_pause() -> void:
 		_modal = {}
 		_restart_current_mode()
 	)
-	UI.modal_button(row, "Journey" if game_mode != "daily" else "Main Menu", false, func() -> void:
+	UI.modal_button(row, "Main Menu", false, func() -> void:
 		UI.close_modal(_modal)
 		_modal = {}
-		if game_mode == "daily":
-			GameState.return_to_menu()
-		else:
-			GameState.return_to_map()
+		GameState.return_to_menu()
 	)
 
 
@@ -1405,19 +1402,16 @@ func _show_fatal(message: String) -> void:
 	UI.modal_title(content, "Something went wrong")
 	UI.modal_body(content, message)
 	var row := UI.modal_buttons(content)
-	UI.modal_button(row, "Back to Journey", true, func() -> void:
+	UI.modal_button(row, "Main Menu", true, func() -> void:
 		UI.close_modal(_modal)
 		_modal = {}
-		GameState.return_to_map()
+		GameState.return_to_menu()
 	)
 
 
 func _on_back() -> void:
 	if completed:
-		if game_mode == "daily":
-			GameState.return_to_menu()
-		else:
-			GameState.return_to_map()
+		GameState.return_to_menu()
 	else:
 		_show_pause()
 
@@ -1723,15 +1717,12 @@ func _show_fail_modal(title: String, context: String = "", message: String = "Th
 			_modal = {}
 			_restart_current_mode()
 		)
-	UI.modal_button(row, "Journey" if game_mode == "normal" else "Main Menu", false, func() -> void:
+	UI.modal_button(row, "Main Menu", false, func() -> void:
 		UI.close_modal(_modal)
 		_modal = {}
 		completed = true
 		SaveManager.clear_resume()
-		if game_mode == "daily":
-			GameState.return_to_menu()
-		else:
-			GameState.return_to_map()
+		GameState.return_to_menu()
 	)
 	if title == "No Moves Left" and undo_left > 0 and not history.is_empty():
 		UI.modal_button(row, "Use Undo (%d)" % undo_left, false, func() -> void:
